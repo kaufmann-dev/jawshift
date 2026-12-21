@@ -72,8 +72,10 @@ fn build_app_with_document(long_scenario: bool) -> Harness<'static, JawShiftApp>
 #[test]
 fn launches_empty_with_toolbar_and_stage_tabs() {
     let mut harness = build_app_empty();
-    harness.get_by_label("Import volume");
-    harness.get_by_label("Open project");
+    // In the toolbar and on the start card.
+    for label in ["Import volume…", "Open project…"] {
+        assert_eq!(harness.get_all_by_label(label).count(), 2, "{label}");
+    }
     harness.get_by_label("Orient");
     let frame = picture(&mut harness, "empty");
     assert_eq!(frame.dimensions(), (1280, 860));

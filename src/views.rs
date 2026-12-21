@@ -7,7 +7,7 @@ use std::{
 
 use egui::{
     Align2, Color32, ColorImage, CornerRadius, FontId, Key, Painter, PointerButton, Pos2, Rect,
-    RichText, Sense, Stroke, StrokeKind, TextureHandle, TextureId, TextureOptions, Ui, pos2, vec2,
+    Sense, Stroke, StrokeKind, TextureHandle, TextureId, TextureOptions, Ui, pos2, vec2,
 };
 use glam::{DMat4, DVec3};
 use rayon::prelude::*;
@@ -1264,7 +1264,8 @@ impl FourViews {
         // Bottom slice slider
         let (low, high) = doc.geometry.world_bounds();
         let mut slice_val = self.crosshair_lps[spec.axis];
-        let mut slider_ui = ui.new_child(egui::UiBuilder::new().max_rect(slider_rect));
+        let mut slider_ui =
+            ui.new_child(egui::UiBuilder::new().max_rect(slider_rect.shrink2(vec2(8.0, 0.0))));
         slider_ui.horizontal(|ui| {
             ui.spacing_mut().interact_size.y = slider_rect.height() - 4.0;
             ui.spacing_mut().slider_width = (slider_rect.width() - 16.0).max(40.0);
@@ -1702,7 +1703,3 @@ fn closest_point_on_axis(
         (b * e - d) / denom
     }
 }
-
-/// Suppresses unused warning if `RichText` is not needed inside this module.
-#[allow(dead_code)]
-fn _use_richtext(_: RichText) {}

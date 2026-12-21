@@ -1,10 +1,13 @@
 [Desktop Entry]
 Type=Application
 Name=JawShift
+GenericName=Jaw Movement Explorer
 Comment=Explore jaw movements in 3D from a binary bone volume
 Exec=jawshift %f
 Icon=jawshift
 Categories=Science;MedicalSoftware;
+Keywords=jaw;osteotomy;CT;NIfTI;bone;volume;
 MimeType=application/x-jawshift;
 Terminal=false
+StartupNotify=true
 StartupWMClass=jawshift

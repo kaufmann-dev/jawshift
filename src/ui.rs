@@ -166,10 +166,10 @@ pub fn paint_icon(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
     }
 }
 
-/// Loads the app icon as a texture that stays smooth at toolbar size.
+/// Loads the logo without its tile as a texture that stays smooth at toolbar size.
 pub fn load_logo(ctx: &egui::Context) -> TextureHandle {
-    let icon = eframe::icon_data::from_png_bytes(include_bytes!("../assets/icon.png"))
-        .expect("the bundled app icon is a valid PNG");
+    let icon = eframe::icon_data::from_png_bytes(include_bytes!("../assets/emblem.png"))
+        .expect("the bundled emblem is a valid PNG");
     ctx.load_texture(
         "logo",
         egui::ColorImage::from_rgba_unmultiplied(
@@ -180,7 +180,7 @@ pub fn load_logo(ctx: &egui::Context) -> TextureHandle {
     )
 }
 
-/// The app icon in a `slot`, `size` points wide.
+/// The logo in a `slot`, `size` points wide.
 pub fn brand_mark(ui: &mut Ui, logo: &TextureHandle, slot: Vec2, size: f32) {
     let (rect, _) = ui.allocate_exact_size(slot, Sense::hover());
     ui.painter().image(
@@ -229,11 +229,7 @@ pub fn icon_button(ui: &mut Ui, icon: Icon, label: &str, enabled: bool, tooltip:
         let (fill, border, fg) = if response.hovered() {
             (theme::HOVERED, theme::BORDER, theme::TEXT)
         } else {
-            (
-                Color32::TRANSPARENT,
-                Color32::TRANSPARENT,
-                theme::TEXT_SECONDARY,
-            )
+            (Color32::TRANSPARENT, Color32::TRANSPARENT, theme::MUTED)
         };
         ui.painter().rect(
             rect,
@@ -260,6 +256,7 @@ pub struct Button<'a> {
     label: &'a str,
     kind: Kind,
     icon: Option<Icon>,
+    shortcut: Option<&'a str>,
     enabled: bool,
 }
 
@@ -269,12 +266,19 @@ impl<'a> Button<'a> {
             label,
             kind,
             icon: None,
+            shortcut: None,
             enabled: true,
         }
     }
 
     pub fn icon(mut self, icon: Icon) -> Self {
         self.icon = Some(icon);
+        self
+    }
+
+    /// Shows a keyboard shortcut as a keycap at the end.
+    pub fn shortcut(mut self, shortcut: &'a str) -> Self {
+        self.shortcut = Some(shortcut);
         self
     }
 
@@ -290,7 +294,18 @@ impl<'a> Button<'a> {
             .size()
             .x;
         let icon = if self.icon.is_some() { 18.0 } else { 0.0 };
-        (label + icon + 18.0).ceil()
+        (label + icon + self.keycap_width(ui) + 18.0).ceil()
+    }
+
+    /// The width of the keycap and the gap before it.
+    fn keycap_width(&self, ui: &Ui) -> f32 {
+        self.shortcut.map_or(0.0, |text| {
+            ui.painter()
+                .layout_no_wrap(text.into(), FontId::monospace(10.5), theme::MUTED)
+                .size()
+                .x
+                + 18.0
+        })
     }
 
     pub fn show(self, ui: &mut Ui) -> Response {
@@ -314,15 +329,17 @@ impl<'a> Button<'a> {
             );
             focus_ring(ui, &response, theme::RADIUS);
             let icon_w = if self.icon.is_some() { 18.0 } else { 0.0 };
+            let key_w = self.keycap_width(ui);
             let mut job = egui::text::LayoutJob::simple_singleline(
                 self.label.into(),
                 FontId::proportional(12.5),
                 fg,
             );
-            job.wrap =
-                egui::text::TextWrapping::truncate_at_width((width - icon_w - 12.0).max(8.0));
+            job.wrap = egui::text::TextWrapping::truncate_at_width(
+                (width - icon_w - key_w - 12.0).max(8.0),
+            );
             let galley = painter.layout_job(job);
-            let mut x = rect.center().x - (icon_w + galley.size().x) * 0.5;
+            let mut x = rect.center().x - (icon_w + galley.size().x + key_w) * 0.5;
             if let Some(icon) = self.icon {
                 paint_icon(
                     painter,
@@ -333,6 +350,23 @@ impl<'a> Button<'a> {
                 x += icon_w;
             }
             painter.galley(pos2(x, rect.center().y - galley.size().y * 0.5), galley, fg);
+            if let Some(text) = self.shortcut {
+                let key =
+                    painter.layout_no_wrap(text.into(), FontId::monospace(10.5), theme::MUTED);
+                let key_width = key.size().x + 10.0;
+                let key_rect = Rect::from_center_size(
+                    pos2(rect.right() - 7.0 - key_width * 0.5, rect.center().y),
+                    vec2(key_width, 18.0),
+                );
+                painter.rect(
+                    key_rect,
+                    theme::RADIUS_SM,
+                    theme::WELL,
+                    Stroke::new(1.0, theme::BORDER),
+                    StrokeKind::Inside,
+                );
+                painter.galley(key_rect.center() - key.size() * 0.5, key, theme::MUTED);
+            }
             response
         })
         .inner
@@ -405,7 +439,7 @@ pub fn segmented_toggle<T: PartialEq + Copy>(
         .fill(theme::WELL)
         .stroke(Stroke::new(1.0, theme::BORDER_SUBTLE))
         .corner_radius(theme::RADIUS)
-        .inner_margin(2.0)
+        .inner_margin(1.0)
         .show(ui, |ui| {
             let gap = 2.0;
             let count = choices.len().max(1) as f32;
@@ -445,7 +479,7 @@ pub fn segmented_toggle<T: PartialEq + Copy>(
                             rect.center(),
                             Align2::CENTER_CENTER,
                             label,
-                            FontId::proportional(12.0),
+                            FontId::proportional(11.5),
                             fg,
                         );
                         if response.clicked() && !selected {

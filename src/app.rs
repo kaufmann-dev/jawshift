@@ -2056,6 +2056,9 @@ impl JawShiftApp {
             } else if !busy && has_doc && i.consume_key(Modifiers::COMMAND, Key::Z) {
                 self.undo_or_redo(false);
             }
+            if !busy && has_doc && i.consume_key(Modifiers::COMMAND, Key::Y) {
+                self.undo_or_redo(true);
+            }
             if !wants_kb
                 && has_doc
                 && i.consume_key(Modifiers::NONE, Key::Num1)
@@ -2100,7 +2103,7 @@ impl JawShiftApp {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 6.0;
                     ui::brand_mark(ui, &self.logo, vec2(24.0, 28.0), 22.0);
-                    if Button::new("Import volume", Kind::Secondary)
+                    if Button::new("Import volume…", Kind::Secondary)
                         .icon(Icon::Import)
                         .enabled(!busy)
                         .show(ui)
@@ -2109,7 +2112,7 @@ impl JawShiftApp {
                     {
                         self.request_open_or_import(PendingAction::ImportDialog);
                     }
-                    if Button::new("Open project", Kind::Secondary)
+                    if Button::new("Open project…", Kind::Secondary)
                         .icon(Icon::FolderOpen)
                         .enabled(!busy)
                         .show(ui)
@@ -2133,7 +2136,7 @@ impl JawShiftApp {
                     if ui::collapsing_button(
                         ui,
                         Icon::SaveAs,
-                        "Save as",
+                        "Save as…",
                         has_doc && !busy,
                         compact,
                         &format!("Save project to a new file ({CMD_KEY}+Shift+S)"),
@@ -2159,7 +2162,7 @@ impl JawShiftApp {
                         Icon::Redo,
                         "Redo",
                         has_doc && !busy && self.history.can_redo(),
-                        &format!("Redo ({CMD_KEY}+Shift+Z)"),
+                        &format!("Redo ({CMD_KEY}+Shift+Z / {CMD_KEY}+Y)"),
                     )
                     .clicked()
                     {
@@ -2283,16 +2286,23 @@ impl JawShiftApp {
                     );
                     ui.add_space(14.0);
                     let enabled = !self.is_busy();
-                    if Button::new("Import binary NIfTI…", Kind::Primary)
+                    let shortcut = |key| {
+                        ui.ctx()
+                            .format_shortcut(&egui::KeyboardShortcut::new(Modifiers::COMMAND, key))
+                    };
+                    let (import, open) = (shortcut(Key::I), shortcut(Key::O));
+                    if Button::new("Import volume…", Kind::Primary)
                         .icon(Icon::Import)
+                        .shortcut(&import)
                         .enabled(enabled)
                         .show(ui)
                         .clicked()
                     {
                         self.request_open_or_import(PendingAction::ImportDialog);
                     }
-                    if Button::new("Open JawShift project…", Kind::Secondary)
+                    if Button::new("Open project…", Kind::Secondary)
                         .icon(Icon::FolderOpen)
+                        .shortcut(&open)
                         .enabled(enabled)
                         .show(ui)
                         .clicked()

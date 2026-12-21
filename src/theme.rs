@@ -75,7 +75,7 @@ pub fn apply(ctx: &egui::Context) {
         (
             "Inter",
             FontFamily::Proportional,
-            &include_bytes!("../assets/fonts/Inter-Regular.ttf")[..],
+            &include_bytes!("../assets/fonts/Inter.ttf")[..],
         ),
         (
             "JetBrains Mono",

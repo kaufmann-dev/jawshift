@@ -72,15 +72,15 @@ are not opened.
 
 ## Controls
 
-| Action                          | Slice views            | 3D view                  |
-| ------------------------------- | ---------------------- | ------------------------ |
-| Drag                            | Move crosshair / paint | Upright orbit / cut drag |
-| Wheel                           | Change slice           | Zoom                     |
-| Middle drag or Shift + drag     | Pan                    | Pan                      |
-| Ctrl/Cmd + I / O / S / Shift+S  | Import / Open / Save   | Import / Open / Save     |
-| Ctrl/Cmd + Z / Ctrl/Cmd+Shift+Z | Undo / Redo            | Undo / Redo              |
-| 1                               | —                      | Right-profile view       |
-| F11 / Esc                       | —                      | Expand / restore 3D      |
+| Action                         | Slice views            | 3D view                  |
+| ------------------------------ | ---------------------- | ------------------------ |
+| Drag                           | Move crosshair / paint | Upright orbit / cut drag |
+| Wheel                          | Change slice           | Zoom                     |
+| Middle drag or Shift + drag    | Pan                    | Pan                      |
+| Ctrl/Cmd + I / O / S / Shift+S | Import / Open / Save   | Import / Open / Save     |
+| Ctrl/Cmd + Z / Shift+Z or Y    | Undo / Redo            | Undo / Redo              |
+| 1                              | —                      | Right-profile view       |
+| F11 / Esc                      | —                      | Expand / restore 3D      |
 
 ## Command line
 
