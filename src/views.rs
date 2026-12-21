@@ -887,7 +887,7 @@ impl FourViews {
         override_labels: Option<&Arc<Vec<u8>>>,
         events: &mut Vec<ViewEvent>,
     ) {
-        let header_h = 22.0;
+        let header_h = 26.0;
         let slider_h = 20.0;
         let header_rect = Rect::from_min_size(rect.min, vec2(rect.width(), header_h));
         let slider_rect = Rect::from_min_size(
@@ -895,29 +895,29 @@ impl FourViews {
             vec2(rect.width(), slider_h),
         );
         let content_rect = Rect::from_min_max(
-            pos2(rect.min.x + 20.0, header_rect.max.y + 4.0),
+            pos2(rect.min.x + 20.0, header_rect.max.y + 18.0),
             pos2(rect.max.x - 20.0, slider_rect.min.y - 14.0),
         );
         let painter = ui.painter_at(rect);
         painter.rect_filled(rect, CornerRadius::ZERO, theme::CANVAS);
-        painter.rect_filled(header_rect, CornerRadius::ZERO, theme::WELL);
+        paint_strip(&painter, header_rect, header_rect.bottom());
 
         let spec = &ORIENTATIONS[idx];
         let accent = theme::plane_accent(idx);
         painter.rect_filled(
             Rect::from_min_size(
-                pos2(header_rect.left() + 6.0, header_rect.center().y - 4.0),
-                vec2(3.0, 8.0),
+                pos2(header_rect.left() + 8.0, header_rect.center().y - 6.0),
+                vec2(3.0, 12.0),
             ),
-            CornerRadius::same(1),
+            1.5,
             accent,
         );
         painter.text(
-            pos2(header_rect.left() + 14.0, header_rect.center().y),
+            pos2(header_rect.left() + 17.0, header_rect.center().y),
             Align2::LEFT_CENTER,
             spec.title,
-            FontId::proportional(12.0),
-            theme::TEXT,
+            FontId::proportional(12.5),
+            accent,
         );
 
         let Some(doc) = doc else {
@@ -939,7 +939,7 @@ impl FourViews {
             pos2(header_rect.right() - 8.0, header_rect.center().y),
             Align2::RIGHT_CENTER,
             readout,
-            FontId::monospace(11.0),
+            FontId::monospace(11.5),
             theme::TEXT_SECONDARY,
         );
 
@@ -1266,6 +1266,7 @@ impl FourViews {
         let mut slice_val = self.crosshair_lps[spec.axis];
         let mut slider_ui = ui.new_child(egui::UiBuilder::new().max_rect(slider_rect));
         slider_ui.horizontal(|ui| {
+            ui.spacing_mut().interact_size.y = slider_rect.height() - 4.0;
             ui.spacing_mut().slider_width = (slider_rect.width() - 16.0).max(40.0);
             let s = ui.add(
                 egui::Slider::new(&mut slice_val, low[spec.axis]..=high[spec.axis])
@@ -1293,18 +1294,27 @@ impl FourViews {
         doc: Option<&Document>,
         events: &mut Vec<ViewEvent>,
     ) {
-        let footer_h = 22.0;
+        let footer_h = 26.0;
         let view_rect = Rect::from_min_max(rect.min, pos2(rect.max.x, rect.max.y - footer_h));
         let footer_rect = Rect::from_min_max(pos2(rect.min.x, view_rect.max.y), rect.max);
 
         let painter = ui.painter_at(rect);
         painter.rect_filled(rect, CornerRadius::ZERO, theme::CANVAS);
-        painter.rect_filled(footer_rect, CornerRadius::ZERO, theme::WELL);
-        painter.text(
-            pos2(footer_rect.left() + 8.0, footer_rect.center().y),
-            Align2::LEFT_CENTER,
-            &self.view_label,
+        paint_strip(&painter, footer_rect, footer_rect.top());
+        let mut caption = egui::text::LayoutJob::simple_singleline(
+            self.view_label.clone(),
             FontId::proportional(11.5),
+            theme::TEXT_SECONDARY,
+        );
+        caption.wrap =
+            egui::text::TextWrapping::truncate_at_width((footer_rect.width() - 16.0).max(20.0));
+        let caption = painter.layout_job(caption);
+        painter.galley(
+            pos2(
+                footer_rect.left() + 8.0,
+                footer_rect.center().y - caption.size().y * 0.5,
+            ),
+            caption,
             theme::TEXT_SECONDARY,
         );
 
@@ -1609,6 +1619,12 @@ impl FourViews {
     }
 }
 
+/// Fills a pane's header or footer strip and draws the hairline that separates it from the view.
+fn paint_strip(painter: &Painter, rect: Rect, edge: f32) {
+    painter.rect_filled(rect, 0.0, theme::BACKGROUND);
+    painter.hline(rect.x_range(), edge, Stroke::new(1.0, theme::BORDER_SUBTLE));
+}
+
 fn draw_slice_marker(
     painter: &Painter,
     slice: &SliceView,
@@ -1632,7 +1648,7 @@ fn draw_slice_marker(
     painter.circle_stroke(pos, 5.0, Stroke::new(1.8, color));
     let galley = painter.layout_no_wrap(text, FontId::proportional(11.0), color);
     let badge = Rect::from_min_size(pos + vec2(8.0, -9.0), galley.size() + vec2(8.0, 4.0));
-    painter.rect_filled(badge, CornerRadius::same(3), theme::OVERLAY_BG);
+    painter.rect_filled(badge, theme::RADIUS_SM, theme::OVERLAY_BG);
     painter.galley(badge.min + vec2(4.0, 2.0), galley, color);
 }
 
@@ -1662,7 +1678,7 @@ fn draw_3d_badge(
     painter.circle_stroke(pos, 3.5, Stroke::new(1.2, Color32::BLACK));
     let galley = painter.layout_no_wrap(name.to_string(), FontId::proportional(11.5), color);
     let badge = Rect::from_min_size(pos + vec2(8.0, -10.0), galley.size() + vec2(8.0, 4.0));
-    painter.rect_filled(badge, CornerRadius::same(3), theme::OVERLAY_BG);
+    painter.rect_filled(badge, theme::RADIUS_SM, theme::OVERLAY_BG);
     painter.galley(badge.min + vec2(4.0, 2.0), galley, color);
 }
 

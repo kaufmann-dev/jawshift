@@ -2,7 +2,9 @@
 
 use std::sync::Arc;
 
-use egui::{Color32, CornerRadius, FontData, FontDefinitions, FontFamily, Shadow, Stroke};
+use egui::{
+    Color32, CornerRadius, FontData, FontDefinitions, FontFamily, Shadow, Stroke, TextStyle,
+};
 
 // Layered dark surfaces (flat, zero drop shadows).
 pub const CANVAS: Color32 = Color32::BLACK;
@@ -24,8 +26,7 @@ pub const TEXT: Color32 = Color32::from_rgb(236, 238, 242);
 pub const TEXT_SECONDARY: Color32 = Color32::from_rgb(183, 190, 203);
 pub const MUTED: Color32 = Color32::from_rgb(143, 151, 166);
 
-// Semantic & functional accents.
-pub const ACCENT: Color32 = Color32::from_rgb(96, 170, 238);
+// Semantic status accents (always paired with text or icons).
 pub const WARNING: Color32 = Color32::from_rgb(234, 179, 80);
 pub const WARNING_BG: Color32 = Color32::from_rgb(44, 36, 23);
 pub const WARNING_BORDER: Color32 = Color32::from_rgb(92, 74, 38);
@@ -38,6 +39,7 @@ pub const SUCCESS_BORDER: Color32 = Color32::from_rgb(46, 92, 68);
 
 // Translucent viewport overlays.
 pub const OVERLAY_BG: Color32 = Color32::from_rgba_premultiplied(12, 14, 18, 214);
+pub const OVERLAY_CHIP_BG: Color32 = Color32::from_rgba_premultiplied(10, 12, 16, 188);
 pub const OVERLAY_BORDER: Color32 = Color32::from_rgba_premultiplied(54, 60, 72, 190);
 
 // Plane header colors (Axial, Coronal, Sagittal).
@@ -49,6 +51,7 @@ pub const SPACING_SM: f32 = 4.0;
 pub const SPACING: f32 = 8.0;
 pub const SPACING_LG: f32 = 12.0;
 pub const RADIUS: f32 = 6.0;
+pub const RADIUS_SM: f32 = 4.0;
 
 pub fn plane_accent(orientation: usize) -> Color32 {
     match orientation {
@@ -89,10 +92,21 @@ pub fn apply(ctx: &egui::Context) {
     ctx.set_theme(egui::Theme::Dark);
     ctx.all_styles_mut(|style| {
         style.animation_time = 0.0;
+        for (text_style, size) in [
+            (TextStyle::Heading, 15.5),
+            (TextStyle::Body, 12.5),
+            (TextStyle::Button, 12.5),
+            (TextStyle::Small, 11.0),
+            (TextStyle::Monospace, 11.5),
+        ] {
+            if let Some(font) = style.text_styles.get_mut(&text_style) {
+                font.size = size;
+            }
+        }
         style.spacing.item_spacing = egui::vec2(SPACING, SPACING);
         style.spacing.button_padding = egui::vec2(10.0, 5.0);
-        style.spacing.interact_size.y = 26.0;
-        style.spacing.slider_width = 140.0;
+        style.spacing.interact_size.y = 28.0;
+        style.spacing.slider_width = 160.0;
         style.spacing.slider_rail_height = 5.0;
         style.interaction.selectable_labels = false;
 

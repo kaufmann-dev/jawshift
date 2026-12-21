@@ -8,8 +8,8 @@ use std::{
 };
 
 use egui::{
-    ComboBox, Context, DragValue, Frame, Key, Margin, Modifiers, Panel, ProgressBar, RichText,
-    ScrollArea, Stroke, Ui, Vec2, ViewportCommand, Window,
+    Align, ComboBox, Context, DragValue, FontId, Frame, Key, Layout, Margin, Modifiers, Panel,
+    RichText, ScrollArea, TextureHandle, Ui, Vec2, ViewportCommand, vec2,
 };
 use glam::DVec3;
 
@@ -35,7 +35,10 @@ use crate::{
     surfaces::Mesh,
     symmetry::{active_fragment_ids, landmark_results, measurement_results},
     theme,
-    ui::{full_button, note, section_card, truncate_ellipsis, vec3_inputs},
+    ui::{
+        self, Button, Icon, Kind, Severity, field_label, full_button, full_button_of, note,
+        primary_button, section_card, truncate_ellipsis, vec3_inputs,
+    },
     views::{FourViews, SliceTool, ViewEvent},
 };
 
@@ -216,6 +219,7 @@ pub struct JawShiftApp {
     measurement_roles_draft: [String; 4],
 
     egui_ctx: Context,
+    logo: TextureHandle,
     file_dialog: Option<(DialogPurpose, crossbeam_channel::Receiver<Option<PathBuf>>)>,
     pick_mode: Option<PickMode>,
     last_point_lps: Option<DVec3>,
@@ -277,6 +281,7 @@ impl JawShiftApp {
             measurement_kind_draft: MeasurementKind::Midline,
             measurement_roles_draft: Default::default(),
             egui_ctx: cc.egui_ctx.clone(),
+            logo: ui::load_logo(&cc.egui_ctx),
             file_dialog: None,
             pick_mode: None,
             last_point_lps: None,
@@ -2087,91 +2092,121 @@ impl JawShiftApp {
             .frame(
                 Frame::new()
                     .fill(theme::BACKGROUND)
-                    .stroke(Stroke::new(1.0, theme::BORDER_SUBTLE))
-                    .inner_margin(Margin::symmetric(10, 6)),
+                    .inner_margin(Margin::symmetric(10, 7)),
             )
+            .show_separator_line(true)
             .show(ui, |ui| {
-                ui.horizontal_wrapped(|ui| {
+                let compact = ui.available_width() < 1060.0;
+                ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 6.0;
-                    if ui
-                        .add_enabled(!busy, egui::Button::new("Import volume"))
+                    ui::brand_mark(ui, &self.logo, vec2(24.0, 28.0), 22.0);
+                    if Button::new("Import volume", Kind::Secondary)
+                        .icon(Icon::Import)
+                        .enabled(!busy)
+                        .show(ui)
                         .on_hover_text(format!("Import binary NIfTI volume ({CMD_KEY}+I)"))
                         .clicked()
                     {
                         self.request_open_or_import(PendingAction::ImportDialog);
                     }
-                    if ui
-                        .add_enabled(!busy, egui::Button::new("Open project"))
+                    if Button::new("Open project", Kind::Secondary)
+                        .icon(Icon::FolderOpen)
+                        .enabled(!busy)
+                        .show(ui)
                         .on_hover_text(format!("Open .jawshift project ({CMD_KEY}+O)"))
                         .clicked()
                     {
                         self.request_open_or_import(PendingAction::OpenDialog);
                     }
-                    if ui
-                        .add_enabled(has_doc && !busy, egui::Button::new("Save"))
-                        .on_hover_text(format!("Save project ({CMD_KEY}+S)"))
-                        .clicked()
+                    if ui::collapsing_button(
+                        ui,
+                        Icon::Save,
+                        "Save",
+                        has_doc && !busy,
+                        compact,
+                        &format!("Save project ({CMD_KEY}+S)"),
+                    )
+                    .clicked()
                     {
                         self.trigger_save(false);
                     }
-                    if ui
-                        .add_enabled(has_doc && !busy, egui::Button::new("Save as"))
-                        .on_hover_text(format!("Save project to a new file ({CMD_KEY}+Shift+S)"))
-                        .clicked()
+                    if ui::collapsing_button(
+                        ui,
+                        Icon::SaveAs,
+                        "Save as",
+                        has_doc && !busy,
+                        compact,
+                        &format!("Save project to a new file ({CMD_KEY}+Shift+S)"),
+                    )
+                    .clicked()
                     {
                         self.trigger_save(true);
                     }
-                    ui.separator();
-                    if ui
-                        .add_enabled(
-                            has_doc && !busy && self.history.can_undo(),
-                            egui::Button::new("Undo"),
-                        )
-                        .on_hover_text(format!("Undo ({CMD_KEY}+Z)"))
-                        .clicked()
+                    ui::separator(ui);
+                    if ui::icon_button(
+                        ui,
+                        Icon::Undo,
+                        "Undo",
+                        has_doc && !busy && self.history.can_undo(),
+                        &format!("Undo ({CMD_KEY}+Z)"),
+                    )
+                    .clicked()
                     {
                         self.undo_or_redo(false);
                     }
-                    if ui
-                        .add_enabled(
-                            has_doc && !busy && self.history.can_redo(),
-                            egui::Button::new("Redo"),
-                        )
-                        .on_hover_text(format!("Redo ({CMD_KEY}+Shift+Z)"))
-                        .clicked()
+                    if ui::icon_button(
+                        ui,
+                        Icon::Redo,
+                        "Redo",
+                        has_doc && !busy && self.history.can_redo(),
+                        &format!("Redo ({CMD_KEY}+Shift+Z)"),
+                    )
+                    .clicked()
                     {
                         self.undo_or_redo(true);
                     }
-                    ui.separator();
-                    if ui
-                        .add_enabled(has_doc, egui::Button::new("Right profile"))
-                        .on_hover_text("Align 3D view to right profile (1)")
+
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        ui.spacing_mut().item_spacing.x = 6.0;
+                        let (expand_icon, expand_label) = if self.views.expanded_3d {
+                            (Icon::Restore, "Show four views")
+                        } else {
+                            (Icon::Maximize, "Expand 3D")
+                        };
+                        if ui::collapsing_button(
+                            ui,
+                            expand_icon,
+                            expand_label,
+                            has_doc,
+                            compact,
+                            "Toggle expanded 3D workspace (F11 / Esc)",
+                        )
                         .clicked()
-                        && let Some(doc) = &self.doc
-                    {
-                        self.views.profile_view(doc);
-                    }
-                    let expand_label = if self.views.expanded_3d {
-                        "Show four views"
-                    } else {
-                        "Expand 3D"
-                    };
-                    if ui
-                        .selectable_label(self.views.expanded_3d, expand_label)
-                        .on_hover_text("Toggle expanded 3D workspace (F11 / Esc)")
+                        {
+                            self.views.expanded_3d = !self.views.expanded_3d;
+                        }
+                        if ui::collapsing_button(
+                            ui,
+                            Icon::Profile,
+                            "Right profile",
+                            has_doc,
+                            compact,
+                            "Align 3D view to right profile (1)",
+                        )
                         .clicked()
-                    {
-                        self.views.expanded_3d = !self.views.expanded_3d;
-                    }
-                    if busy {
-                        ui.separator();
-                        if ui
-                            .button(RichText::new("Cancel computation").color(theme::ERROR))
-                            .clicked()
+                            && let Some(doc) = &self.doc
+                        {
+                            self.views.profile_view(doc);
+                        }
+                        if busy
+                            && Button::new("Cancel computation", Kind::Danger)
+                                .icon(Icon::Close)
+                                .show(ui)
+                                .clicked()
                         {
                             self.jobs.cancel();
                         }
-                    }
+                    });
                 });
             });
     }
@@ -2180,28 +2215,93 @@ impl JawShiftApp {
         Panel::bottom("status_bar")
             .frame(
                 Frame::new()
-                    .fill(theme::WELL)
-                    .stroke(Stroke::new(1.0, theme::BORDER_SUBTLE))
-                    .inner_margin(Margin::symmetric(10, 5)),
+                    .fill(theme::BACKGROUND)
+                    .inner_margin(Margin::symmetric(10, 4)),
             )
+            .show_separator_line(true)
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    ui.label(
-                        RichText::new(&self.status)
-                            .small()
-                            .color(theme::TEXT_SECONDARY),
-                    );
-                    if let Some((frac, _)) = &self.job_progress {
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        ui.set_min_height(20.0);
+                        if let Some((fraction, _)) = &self.job_progress {
+                            ui.label(
+                                RichText::new(format!("{:.0} %", fraction * 100.0))
+                                    .font(FontId::monospace(11.0))
+                                    .color(theme::MUTED),
+                            );
+                            ui::progress_bar(ui, 100.0, *fraction);
+                        }
+                        ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                             ui.add(
-                                ProgressBar::new(*frac)
-                                    .desired_width(140.0)
-                                    .desired_height(10.0),
+                                egui::Label::new(
+                                    RichText::new(&self.status)
+                                        .size(11.5)
+                                        .color(theme::TEXT_SECONDARY),
+                                )
+                                .truncate(),
                             );
                         });
+                    });
+                });
+            });
+    }
+
+    /// The start card, shown in place of the four views until a volume is open.
+    fn show_start_card(&mut self, ui: &mut Ui) {
+        let area = ui.max_rect();
+        ui.painter().rect_filled(area, 0.0, theme::BACKGROUND);
+        let loading = self.jobs.is_busy();
+        let size = vec2(
+            456.0_f32.min(area.width() - 32.0),
+            if loading { 190.0 } else { 264.0 },
+        );
+        let card = egui::Align2::CENTER_CENTER.align_size_within_rect(size, area);
+        ui.scope_builder(egui::UiBuilder::new().max_rect(card), |ui| {
+            ui::card_frame().show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.vertical_centered(|ui| {
+                    ui::brand_mark(ui, &self.logo, Vec2::splat(48.0), 48.0);
+                    ui.add_space(10.0);
+                    if loading {
+                        ui.label(RichText::new("Loading…").size(16.0));
+                        ui.add_space(6.0);
+                        if let Some((fraction, message)) = &self.job_progress {
+                            ui.label(RichText::new(message).size(12.0).color(theme::MUTED));
+                            ui.add_space(6.0);
+                            ui::progress_bar(ui, 200.0, *fraction);
+                        }
+                        return;
+                    }
+                    ui.label(RichText::new("Drop a bone volume or project here").size(17.0));
+                    ui.add_space(4.0);
+                    ui.label(
+                        RichText::new(
+                            "One 3D .nii or .nii.gz file with values 0 and 1, or a .jawshift project",
+                        )
+                        .size(12.0)
+                        .color(theme::MUTED),
+                    );
+                    ui.add_space(14.0);
+                    let enabled = !self.is_busy();
+                    if Button::new("Import binary NIfTI…", Kind::Primary)
+                        .icon(Icon::Import)
+                        .enabled(enabled)
+                        .show(ui)
+                        .clicked()
+                    {
+                        self.request_open_or_import(PendingAction::ImportDialog);
+                    }
+                    if Button::new("Open JawShift project…", Kind::Secondary)
+                        .icon(Icon::FolderOpen)
+                        .enabled(enabled)
+                        .show(ui)
+                        .clicked()
+                    {
+                        self.request_open_or_import(PendingAction::OpenDialog);
                     }
                 });
             });
+        });
     }
 
     fn show_sidebar(&mut self, ui: &mut Ui) {
@@ -2215,14 +2315,14 @@ impl JawShiftApp {
             .frame(
                 Frame::new()
                     .fill(theme::BACKGROUND)
-                    .stroke(Stroke::new(1.0, theme::BORDER_SUBTLE))
                     .inner_margin(Margin::same(10)),
             )
+            .show_separator_line(true)
             .show(ui, |ui| {
                 // Scenario selector
                 ui.add_enabled_ui(has_doc && !busy, |ui| {
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new("Scenario").color(theme::TEXT_SECONDARY));
+                        field_label(ui, "Scenario");
                         let active = self
                             .doc
                             .as_ref()
@@ -2259,25 +2359,11 @@ impl JawShiftApp {
                 ui.add_space(6.0);
 
                 // 4-stage workflow tab bar
-                let tab_w = ((ui.available_width() - 12.0) / 4.0).max(60.0);
-                let mut next_stage = None;
-                ui.add_enabled_ui(!busy, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 4.0;
-                        for (stage, title) in Stage::ALL {
-                            let enabled = stage == Stage::Orient || has_doc;
-                            let selected = self.stage == stage;
-                            let resp = ui.add_enabled(
-                                enabled,
-                                egui::Button::selectable(selected, title)
-                                    .min_size(Vec2::new(tab_w, 28.0)),
-                            );
-                            if resp.clicked() && !selected {
-                                next_stage = Some(stage);
-                            }
-                        }
-                    });
-                });
+                let stages = Stage::ALL
+                    .map(|(stage, title)| (stage, title, stage == Stage::Orient || has_doc));
+                let next_stage = ui
+                    .add_enabled_ui(!busy, |ui| ui::segmented_toggle(ui, self.stage, &stages))
+                    .inner;
                 if let Some(stage) = next_stage {
                     self.on_stage_changed(stage);
                 }
@@ -2322,7 +2408,7 @@ impl JawShiftApp {
                 let bottom_reserve = if visible_entries.is_empty() {
                     0.0
                 } else {
-                    44.0 + vis_rows as f32 * 24.0
+                    42.0 + vis_rows as f32 * 32.0
                 };
                 let scroll_h = (ui.available_height() - bottom_reserve - 6.0).max(160.0);
 
@@ -2358,10 +2444,13 @@ impl JawShiftApp {
                                             4.0,
                                             theme::rgb_to_color32(*rgb),
                                         );
-                                        if ui
-                                            .checkbox(&mut checked, truncate_ellipsis(name, 18))
-                                            .on_hover_text(name)
-                                            .changed()
+                                        if ui::checkbox(
+                                            ui,
+                                            &mut checked,
+                                            &truncate_ellipsis(name, 20),
+                                        )
+                                        .on_hover_text(name)
+                                        .changed()
                                         {
                                             self.views.set_visibility(*label, checked);
                                         }
@@ -2378,18 +2467,11 @@ impl JawShiftApp {
 
     fn show_orient_tab(&mut self, ui: &mut Ui) {
         let has_doc = self.doc.is_some();
-        ui.label(RichText::new("JawShift").size(20.0).strong());
-        note(
+        ui::stage_heading(
             ui,
+            "Orient the skull",
             "Explore bone movement using an unsegmented binary bone volume.",
         );
-        ui.add_space(4.0);
-        if full_button(ui, "Import binary NIfTI…", true).clicked() {
-            self.request_open_or_import(PendingAction::ImportDialog);
-        }
-        if full_button(ui, "Open JawShift project…", true).clicked() {
-            self.request_open_or_import(PendingAction::OpenDialog);
-        }
 
         if let Some(doc) = &self.doc {
             let g = &doc.geometry;
@@ -2486,7 +2568,7 @@ impl JawShiftApp {
         });
 
         ui.add_space(6.0);
-        if full_button(ui, "Continue to separation", has_doc).clicked() {
+        if primary_button(ui, "Continue to separation", has_doc).clicked() {
             self.on_stage_changed(Stage::Separate);
         }
         ui.add_space(8.0);
@@ -2540,20 +2622,16 @@ impl JawShiftApp {
     }
 
     fn show_separate_tab(&mut self, ui: &mut Ui) {
-        ui.label(RichText::new("Separate the anatomy").size(16.0).strong());
-        note(
+        ui::stage_heading(
             ui,
+            "Separate the anatomy",
             "Mark the skull with upper teeth, and the mandible with lower teeth. Preview separation, then correct fused contacts in the slice views.",
         );
         ui.add_space(4.0);
 
         section_card(ui, "Tools", |ui| {
             let combo_w = (ui.available_width() - 4.0).max(160.0);
-            ui.label(
-                RichText::new("Assign to")
-                    .small()
-                    .color(theme::TEXT_SECONDARY),
-            );
+            field_label(ui, "Assign to");
             ComboBox::from_id_salt("separate_label_combo")
                 .width(combo_w)
                 .selected_text(anatomy_name(self.separate_label))
@@ -2569,7 +2647,7 @@ impl JawShiftApp {
                 });
 
             ui.add_space(4.0);
-            ui.label(RichText::new("Tool").small().color(theme::TEXT_SECONDARY));
+            field_label(ui, "Tool");
             let current_tool_name = SliceTool::ALL_SEPARATE
                 .iter()
                 .find(|(t, _)| *t == self.separate_tool)
@@ -2594,20 +2672,17 @@ impl JawShiftApp {
 
             ui.add_space(4.0);
             ui.horizontal(|ui| {
-                ui.label(
-                    RichText::new("Brush diameter")
-                        .small()
-                        .color(theme::TEXT_SECONDARY),
-                );
-                if ui
-                    .add(
-                        DragValue::new(&mut self.brush_mm)
-                            .range(0.4..=40.0)
-                            .speed(0.2)
-                            .fixed_decimals(1)
-                            .suffix(" mm"),
-                    )
-                    .changed()
+                field_label(ui, "Brush diameter");
+                if ui::numeric_field(
+                    ui,
+                    vec2(110.0, 26.0),
+                    DragValue::new(&mut self.brush_mm)
+                        .range(0.4..=40.0)
+                        .speed(0.2)
+                        .fixed_decimals(1)
+                        .suffix(" mm"),
+                )
+                .changed()
                 {
                     self.views.brush_mm = self.brush_mm;
                 }
@@ -2620,7 +2695,7 @@ impl JawShiftApp {
 
         ui.add_space(6.0);
         section_card(ui, "Editing region (voxel XYZ, end exclusive)", |ui| {
-            ui.checkbox(&mut self.roi_enabled, "Limit separation to this region");
+            ui::checkbox(ui, &mut self.roi_enabled, "Limit separation to this region");
             vec3_inputs(
                 ui,
                 "roi_start",
@@ -2663,11 +2738,17 @@ impl JawShiftApp {
         });
 
         ui.add_space(6.0);
-        if full_button(ui, "Preview separation", self.doc.is_some()).clicked() {
+        // The proposal's next step is the main action: preview it first, then accept it.
+        let has_proposal = self.pending_separation.is_some();
+        let (preview, accept) = if has_proposal {
+            (Kind::Secondary, Kind::Primary)
+        } else {
+            (Kind::Primary, Kind::Secondary)
+        };
+        if full_button_of(ui, "Preview separation", preview, self.doc.is_some()).clicked() {
             self.trigger_separate();
         }
-        let has_proposal = self.pending_separation.is_some();
-        if full_button(ui, "Accept separation", has_proposal).clicked() {
+        if full_button_of(ui, "Accept separation", accept, has_proposal).clicked() {
             self.accept_separation();
         }
         if full_button(ui, "Discard proposal", has_proposal).clicked() {
@@ -2769,9 +2850,9 @@ impl JawShiftApp {
     }
 
     fn show_cut_tab(&mut self, ui: &mut Ui) {
-        ui.label(RichText::new("Define bone fragments").size(16.0).strong());
-        note(
+        ui::stage_heading(
             ui,
+            "Define bone fragments",
             "Adjust geometric cuts in the unmoved anatomy. BSSO uses a stepped split; each proximal segment can rotate independently about a picked condyle pivot.",
         );
         ui.add_space(4.0);
@@ -2786,8 +2867,7 @@ impl JawShiftApp {
                         .get(&cid)
                         .map(|c| c.name.as_str())
                         .unwrap_or(cid.default_name());
-                    if ui
-                        .checkbox(&mut checked, truncate_ellipsis(name, 34))
+                    if ui::checkbox(ui, &mut checked, &truncate_ellipsis(name, 34))
                         .on_hover_text(name)
                         .changed()
                     {
@@ -2832,11 +2912,7 @@ impl JawShiftApp {
                 .and_then(|d| d.cuts.get(&self.edited_cut))
                 .map(|c| c.name.clone())
                 .unwrap_or_else(|| self.edited_cut.default_name().into());
-            ui.label(
-                RichText::new("Edit shared cut")
-                    .small()
-                    .color(theme::TEXT_SECONDARY),
-            );
+            field_label(ui, "Edit shared cut");
             let mut chosen_cut = self.edited_cut;
             ComboBox::from_id_salt("edit_cut_combo")
                 .width(combo_w)
@@ -2867,11 +2943,7 @@ impl JawShiftApp {
                 .map(|(_, l)| l.clone())
                 .unwrap_or_else(|| self.edited_plane_key.clone());
             ui.add_space(4.0);
-            ui.label(
-                RichText::new("Cut plane")
-                    .small()
-                    .color(theme::TEXT_SECONDARY),
-            );
+            field_label(ui, "Cut plane");
             let mut chosen_plane = self.edited_plane_key.clone();
             ComboBox::from_id_salt("edit_plane_combo")
                 .width(combo_w)
@@ -2919,12 +2991,10 @@ impl JawShiftApp {
             if is_bsso {
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
-                    ui.label(
-                        RichText::new("BSSO midline R")
-                            .small()
-                            .color(theme::TEXT_SECONDARY),
-                    );
-                    let resp = ui.add(
+                    field_label(ui, "BSSO midline R");
+                    let resp = ui::numeric_field(
+                        ui,
+                        vec2(110.0, 26.0),
                         DragValue::new(&mut self.midline_draft)
                             .range(-10_000.0..=10_000.0)
                             .speed(0.5)
@@ -2983,7 +3053,13 @@ impl JawShiftApp {
 
         ui.add_space(6.0);
         section_card(ui, "Review & accept", |ui| {
-            if full_button(ui, "Preview fragments", self.doc.is_some()).clicked()
+            let can_accept = self.pending_fragments.is_some();
+            let (preview, accept) = if can_accept {
+                (Kind::Secondary, Kind::Primary)
+            } else {
+                (Kind::Primary, Kind::Secondary)
+            };
+            if full_button_of(ui, "Preview fragments", preview, self.doc.is_some()).clicked()
                 && let Some(doc) = &self.doc
             {
                 let rev = doc.revision;
@@ -3011,11 +3087,7 @@ impl JawShiftApp {
                     .and_then(|l| names.get(&l))
                     .map(String::as_str)
                     .unwrap_or("—");
-                ui.label(
-                    RichText::new("Confirm piece")
-                        .small()
-                        .color(theme::TEXT_SECONDARY),
-                );
+                field_label(ui, "Confirm piece");
                 ComboBox::from_id_salt("confirm_piece_combo")
                     .width(combo_w)
                     .selected_text(selected_label)
@@ -3059,8 +3131,7 @@ impl JawShiftApp {
                 }
             }
 
-            let can_accept = self.pending_fragments.is_some();
-            if full_button(ui, "Accept combination", can_accept).clicked() {
+            if full_button_of(ui, "Accept combination", accept, can_accept).clicked() {
                 self.accept_cuts();
             }
             if full_button(ui, "Continue to movement", self.doc.is_some()).clicked() {
@@ -3110,7 +3181,7 @@ impl JawShiftApp {
     }
 
     fn show_move_tab(&mut self, ui: &mut Ui) {
-        ui.label(RichText::new("Move the jaws").size(16.0).strong());
+        ui::stage_heading(ui, "Move the jaws", "");
         let (cut_summary, accepted, can_move, can_export) = if let Some(doc) = self.doc.as_mut() {
             let names: Vec<String> = doc
                 .scenario()
@@ -3125,23 +3196,18 @@ impl JawShiftApp {
             };
             let acc = doc.cuts_accepted();
             let has_frags = doc.fragments.is_some();
-            (
-                format!(
-                    "{joined}{}",
-                    if acc {
-                        " · accepted"
-                    } else {
-                        " · preview and accept first"
-                    }
-                ),
-                acc,
-                has_frags,
-                has_frags,
-            )
+            (joined, acc, has_frags, has_frags)
         } else {
             (String::new(), false, false, false)
         };
-        note(ui, &cut_summary);
+        if self.doc.is_some() {
+            note(ui, &cut_summary);
+            if accepted {
+                ui::status_pill(ui, Severity::Success, "Cuts accepted");
+            } else {
+                ui::status_pill(ui, Severity::Warning, "Preview and accept the cuts first");
+            }
+        }
         ui.add_space(4.0);
 
         section_card(ui, "Fragment movement", |ui| {
@@ -3153,7 +3219,7 @@ impl JawShiftApp {
                 .map(|(_, label, _)| label.clone())
                 .unwrap_or_else(|| "Linked jaws".into());
             ui.add_enabled_ui(can_move, |ui| {
-                ui.label(RichText::new("Move").small().color(theme::TEXT_SECONDARY));
+                field_label(ui, "Move");
                 let mut next_sel = self.motion_selection;
                 ComboBox::from_id_salt("motion_target_combo")
                     .width(combo_w)
@@ -3217,15 +3283,20 @@ impl JawShiftApp {
                             continue;
                         }
                         let enabled = can_move && (idx < 3 || pivot_set);
-                        ui.label(RichText::new(label).small().color(theme::TEXT_SECONDARY));
-                        let resp = ui.add_enabled(
-                            enabled,
-                            DragValue::new(&mut self.motion_values_draft[idx])
-                                .range(-180.0..=180.0)
-                                .speed(0.25)
-                                .fixed_decimals(2)
-                                .suffix(suffix),
-                        );
+                        field_label(ui, label);
+                        let resp = ui
+                            .add_enabled_ui(enabled, |ui| {
+                                ui::numeric_field(
+                                    ui,
+                                    vec2(110.0, 26.0),
+                                    DragValue::new(&mut self.motion_values_draft[idx])
+                                        .range(-180.0..=180.0)
+                                        .speed(0.25)
+                                        .fixed_decimals(2)
+                                        .suffix(suffix),
+                                )
+                            })
+                            .inner;
                         if resp.changed() {
                             changed_any = true;
                         }
@@ -3296,7 +3367,7 @@ impl JawShiftApp {
                     name: format!("Scenario {}", doc.scenarios.len() + 1),
                 });
             }
-            ui.checkbox(&mut self.views.show_baseline, "Show baseline overlay");
+            ui::checkbox(ui, &mut self.views.show_baseline, "Show baseline overlay");
             if full_button(ui, "Right-profile view", self.doc.is_some()).clicked()
                 && let Some(doc) = &self.doc
             {
@@ -3356,7 +3427,7 @@ impl JawShiftApp {
                     .pick_folder();
                 self.spawn_file_dialog(DialogPurpose::ExportImagesFolder, future);
             }
-            if full_button(ui, "Export scenario report (PDF)…", can_export && accepted).clicked()
+            if primary_button(ui, "Export scenario report (PDF)…", can_export && accepted).clicked()
             {
                 self.modal = Some(Modal::ReportDetails {
                     case: CaseInfo::default(),
@@ -3389,12 +3460,10 @@ impl JawShiftApp {
             note(ui, &ref_text);
 
             ui.horizontal(|ui| {
-                ui.label(
-                    RichText::new("Reference Right")
-                        .small()
-                        .color(theme::TEXT_SECONDARY),
-                );
-                ui.add(
+                field_label(ui, "Reference Right");
+                ui::numeric_field(
+                    ui,
+                    vec2(110.0, 26.0),
                     DragValue::new(&mut self.symmetry_right_draft)
                         .range(-10_000.0..=10_000.0)
                         .speed(0.5)
@@ -3419,7 +3488,7 @@ impl JawShiftApp {
                 self.arm_pick(PickMode::SymmetryReference);
             }
 
-            ui.separator();
+            ui::hairline(ui);
             let combo_w = (ui.available_width() - 4.0).max(160.0);
             let lm_names: Vec<String> = self
                 .doc
@@ -3433,11 +3502,7 @@ impl JawShiftApp {
                 })
                 .unwrap_or_default();
 
-            ui.label(
-                RichText::new("Landmark")
-                    .small()
-                    .color(theme::TEXT_SECONDARY),
-            );
+            field_label(ui, "Landmark");
             let mut chosen_lm = self.selected_landmark.clone();
             ComboBox::from_id_salt("sym_landmark_combo")
                 .width(combo_w)
@@ -3463,7 +3528,7 @@ impl JawShiftApp {
             }
 
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Name").small().color(theme::TEXT_SECONDARY));
+                field_label(ui, "Name");
                 ui.text_edit_singleline(&mut self.landmark_name_draft);
             });
 
@@ -3475,11 +3540,7 @@ impl JawShiftApp {
                     .find(|f| f.id == self.landmark_fragment_draft)
                     .map(|f| f.name.as_str())
                     .unwrap_or(&self.landmark_fragment_draft);
-                ui.label(
-                    RichText::new("Attached fragment")
-                        .small()
-                        .color(theme::TEXT_SECONDARY),
-                );
+                field_label(ui, "Attached fragment");
                 ComboBox::from_id_salt("sym_lm_frag_combo")
                     .width(combo_w)
                     .selected_text(current_frag_name)
@@ -3512,65 +3573,68 @@ impl JawShiftApp {
                 self.doc.is_some(),
             );
 
-            ui.horizontal(|ui| {
-                if ui.button("New").clicked() {
-                    self.landmark_name_draft.clear();
-                    self.landmark_point_draft = [0.0; 3];
+            let clicked = ui::equal_buttons(
+                ui,
+                &[
+                    ("New", Kind::Secondary),
+                    ("Save", Kind::Secondary),
+                    ("Pick", Kind::Secondary),
+                    ("Delete", Kind::Danger),
+                ],
+            );
+            if clicked == Some(0) {
+                self.landmark_name_draft.clear();
+                self.landmark_point_draft = [0.0; 3];
+            }
+            if clicked == Some(1)
+                && let Some(doc) = &self.doc
+            {
+                let active = doc.active_scenario.clone();
+                let name = self.landmark_name_draft.trim().to_string();
+                if let Err(err) = self.run_command(
+                    Command::SetLandmark {
+                        name: name.clone(),
+                        fragment: Some(self.landmark_fragment_draft.clone()),
+                        point: Some(self.landmark_point_draft),
+                        remove: false,
+                    },
+                    Some(active),
+                    None,
+                ) {
+                    self.show_error(err.to_string());
+                } else {
+                    self.selected_landmark = name;
                 }
-                if ui.button("Save").clicked()
-                    && let Some(doc) = &self.doc
-                {
-                    let active = doc.active_scenario.clone();
-                    let name = self.landmark_name_draft.trim().to_string();
-                    if let Err(err) = self.run_command(
-                        Command::SetLandmark {
-                            name: name.clone(),
-                            fragment: Some(self.landmark_fragment_draft.clone()),
-                            point: Some(self.landmark_point_draft),
-                            remove: false,
-                        },
-                        Some(active),
-                        None,
-                    ) {
-                        self.show_error(err.to_string());
-                    } else {
-                        self.selected_landmark = name;
-                    }
+            }
+            if clicked == Some(2) {
+                self.arm_pick(PickMode::Landmark);
+            }
+            if clicked == Some(3)
+                && let Some(doc) = &self.doc
+            {
+                let active = doc.active_scenario.clone();
+                let name = self.landmark_name_draft.trim().to_string();
+                if let Err(err) = self.run_command(
+                    Command::SetLandmark {
+                        name,
+                        fragment: None,
+                        point: None,
+                        remove: true,
+                    },
+                    Some(active),
+                    None,
+                ) {
+                    self.show_error(err.to_string());
                 }
-                if ui.button("Pick").clicked() {
-                    self.arm_pick(PickMode::Landmark);
-                }
-                if ui.button("Delete").clicked()
-                    && let Some(doc) = &self.doc
-                {
-                    let active = doc.active_scenario.clone();
-                    let name = self.landmark_name_draft.trim().to_string();
-                    if let Err(err) = self.run_command(
-                        Command::SetLandmark {
-                            name,
-                            fragment: None,
-                            point: None,
-                            remove: true,
-                        },
-                        Some(active),
-                        None,
-                    ) {
-                        self.show_error(err.to_string());
-                    }
-                }
-            });
+            }
 
-            ui.separator();
+            ui::hairline(ui);
             let meas_names: Vec<String> = self
                 .doc
                 .as_ref()
                 .map(|d| d.scenario().measurements.keys().cloned().collect())
                 .unwrap_or_default();
-            ui.label(
-                RichText::new("Measurement")
-                    .small()
-                    .color(theme::TEXT_SECONDARY),
-            );
+            field_label(ui, "Measurement");
             let mut chosen_meas = self.selected_measurement.clone();
             ComboBox::from_id_salt("sym_meas_combo")
                 .width(combo_w)
@@ -3595,7 +3659,7 @@ impl JawShiftApp {
             }
 
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Name").small().color(theme::TEXT_SECONDARY));
+                field_label(ui, "Name");
                 ui.text_edit_singleline(&mut self.measurement_name_draft);
             });
 
@@ -3604,11 +3668,7 @@ impl JawShiftApp {
                 MeasurementKind::Paired => "Paired symmetry",
                 MeasurementKind::Ramus => "Ramus inclination",
             };
-            ui.label(
-                RichText::new("Measure")
-                    .small()
-                    .color(theme::TEXT_SECONDARY),
-            );
+            field_label(ui, "Measure");
             ComboBox::from_id_salt("sym_kind_combo")
                 .width(combo_w)
                 .selected_text(kind_label)
@@ -3633,7 +3693,7 @@ impl JawShiftApp {
             let roles = self.measurement_kind_draft.roles();
             for (idx, role) in roles.iter().enumerate() {
                 let pretty = role.replace('_', " ");
-                ui.label(RichText::new(pretty).small().color(theme::TEXT_SECONDARY));
+                field_label(ui, &pretty);
                 ComboBox::from_id_salt(("sym_role_combo", idx))
                     .width(combo_w)
                     .selected_text(truncate_ellipsis(&self.measurement_roles_draft[idx], 34))
@@ -3648,56 +3708,62 @@ impl JawShiftApp {
                     });
             }
 
-            ui.horizontal(|ui| {
-                if ui.button("New").clicked() {
-                    self.measurement_name_draft.clear();
+            let clicked = ui::equal_buttons(
+                ui,
+                &[
+                    ("New", Kind::Secondary),
+                    ("Save", Kind::Secondary),
+                    ("Delete", Kind::Danger),
+                ],
+            );
+            if clicked == Some(0) {
+                self.measurement_name_draft.clear();
+            }
+            if clicked == Some(1)
+                && let Some(doc) = &self.doc
+            {
+                let active = doc.active_scenario.clone();
+                let name = self.measurement_name_draft.trim().to_string();
+                let mut lm_map = BTreeMap::new();
+                for (idx, role) in roles.iter().enumerate() {
+                    lm_map.insert(
+                        (*role).to_string(),
+                        self.measurement_roles_draft[idx].clone(),
+                    );
                 }
-                if ui.button("Save").clicked()
-                    && let Some(doc) = &self.doc
-                {
-                    let active = doc.active_scenario.clone();
-                    let name = self.measurement_name_draft.trim().to_string();
-                    let mut lm_map = BTreeMap::new();
-                    for (idx, role) in roles.iter().enumerate() {
-                        lm_map.insert(
-                            (*role).to_string(),
-                            self.measurement_roles_draft[idx].clone(),
-                        );
-                    }
-                    if let Err(err) = self.run_command(
-                        Command::SetMeasurement {
-                            name: name.clone(),
-                            kind: Some(self.measurement_kind_draft),
-                            landmarks: Some(lm_map),
-                            remove: false,
-                        },
-                        Some(active),
-                        None,
-                    ) {
-                        self.show_error(err.to_string());
-                    } else {
-                        self.selected_measurement = name;
-                    }
+                if let Err(err) = self.run_command(
+                    Command::SetMeasurement {
+                        name: name.clone(),
+                        kind: Some(self.measurement_kind_draft),
+                        landmarks: Some(lm_map),
+                        remove: false,
+                    },
+                    Some(active),
+                    None,
+                ) {
+                    self.show_error(err.to_string());
+                } else {
+                    self.selected_measurement = name;
                 }
-                if ui.button("Delete").clicked()
-                    && let Some(doc) = &self.doc
-                {
-                    let active = doc.active_scenario.clone();
-                    let name = self.measurement_name_draft.trim().to_string();
-                    if let Err(err) = self.run_command(
-                        Command::SetMeasurement {
-                            name,
-                            kind: None,
-                            landmarks: None,
-                            remove: true,
-                        },
-                        Some(active),
-                        None,
-                    ) {
-                        self.show_error(err.to_string());
-                    }
+            }
+            if clicked == Some(2)
+                && let Some(doc) = &self.doc
+            {
+                let active = doc.active_scenario.clone();
+                let name = self.measurement_name_draft.trim().to_string();
+                if let Err(err) = self.run_command(
+                    Command::SetMeasurement {
+                        name,
+                        kind: None,
+                        landmarks: None,
+                        remove: true,
+                    },
+                    Some(active),
+                    None,
+                ) {
+                    self.show_error(err.to_string());
                 }
-            });
+            }
 
             // Live symmetry measurement results
             if let Some(doc) = &self.doc {
@@ -3925,116 +3991,123 @@ impl JawShiftApp {
         match &mut modal {
             Modal::ConfirmDiscard { action } => {
                 let pending = action.clone();
-                Window::new("Unsaved project")
-                    .collapsible(false)
-                    .resizable(false)
-                    .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
-                    .show(ctx, |ui| {
+                let response = ui::modal(
+                    ctx,
+                    "Unsaved project",
+                    400.0,
+                    false,
+                    &[("Cancel", Kind::Secondary), ("Discard", Kind::Danger)],
+                    |ui| {
                         ui.label("Discard unsaved changes?");
-                        ui.add_space(8.0);
-                        ui.horizontal(|ui| {
-                            if ui.button("Discard").clicked() {
-                                keep = false;
-                                self.dirty = false;
-                                self.execute_pending_action(pending.clone());
-                            }
-                            if ui.button("Cancel").clicked() {
-                                keep = false;
-                            }
-                        });
-                    });
+                    },
+                );
+                if response.clicked == Some(1) {
+                    keep = false;
+                    self.dirty = false;
+                    self.execute_pending_action(pending);
+                } else if response.clicked.is_some() || response.dismissed {
+                    keep = false;
+                }
             }
             Modal::ConfirmCloseSave => {
-                Window::new("Unsaved project")
-                    .collapsible(false)
-                    .resizable(false)
-                    .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
-                    .show(ctx, |ui| {
+                let response = ui::modal(
+                    ctx,
+                    "Unsaved project",
+                    400.0,
+                    false,
+                    &[
+                        ("Cancel", Kind::Secondary),
+                        ("Discard", Kind::Danger),
+                        ("Save", Kind::Primary),
+                    ],
+                    |ui| {
                         ui.label("Save changes before closing?");
-                        ui.add_space(8.0);
-                        ui.horizontal(|ui| {
-                            if ui.button("Save").clicked() {
-                                keep = false;
-                                self.after_save_close = true;
-                                self.trigger_save(false);
-                            }
-                            if ui.button("Discard").clicked() {
-                                keep = false;
-                                self.dirty = false;
-                                self.allow_close = true;
-                                ctx.send_viewport_cmd(ViewportCommand::Close);
-                            }
-                            if ui.button("Cancel").clicked() {
-                                keep = false;
-                            }
-                        });
-                    });
+                    },
+                );
+                match response.clicked {
+                    Some(2) => {
+                        keep = false;
+                        self.after_save_close = true;
+                        self.trigger_save(false);
+                    }
+                    Some(1) => {
+                        keep = false;
+                        self.dirty = false;
+                        self.allow_close = true;
+                        ctx.send_viewport_cmd(ViewportCommand::Close);
+                    }
+                    Some(_) => keep = false,
+                    None => keep = !response.dismissed,
+                }
             }
             Modal::ConfirmCloseBusy => {
-                Window::new("Computation running")
-                    .collapsible(false)
-                    .resizable(false)
-                    .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
-                    .show(ctx, |ui| {
+                let response = ui::modal(
+                    ctx,
+                    "Computation running",
+                    400.0,
+                    false,
+                    &[
+                        ("Keep running", Kind::Secondary),
+                        ("Yes, cancel and close", Kind::Danger),
+                    ],
+                    |ui| {
                         ui.label("Cancel the running computation and close?");
-                        ui.add_space(8.0);
-                        ui.horizontal(|ui| {
-                            if ui.button("Yes, cancel and close").clicked() {
-                                keep = false;
-                                self.close_after_cancel = true;
-                                self.jobs.cancel();
-                            }
-                            if ui.button("Keep running").clicked() {
-                                keep = false;
-                            }
-                        });
-                    });
+                    },
+                );
+                if response.clicked == Some(1) {
+                    keep = false;
+                    self.close_after_cancel = true;
+                    self.jobs.cancel();
+                } else if response.clicked.is_some() || response.dismissed {
+                    keep = false;
+                }
             }
             Modal::ConfirmFrameReset { angles } => {
                 let next_angles = *angles;
-                Window::new("Change head reference")
-                    .collapsible(false)
-                    .resizable(false)
-                    .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
-                    .show(ctx, |ui| {
+                let response = ui::modal(
+                    ctx,
+                    "Change head reference",
+                    440.0,
+                    false,
+                    &[
+                        ("Cancel", Kind::Secondary),
+                        ("Reset and keep segmentation", Kind::Danger),
+                    ],
+                    |ui| {
                         ui.label(
                             "Changing the reference resets cuts, pivots, landmarks, symmetry measurements and movement scenarios. Keep the segmentation and reset these settings?",
                         );
-                        ui.add_space(8.0);
-                        ui.horizontal(|ui| {
-                            if ui.button("Reset and keep segmentation").clicked() {
-                                keep = false;
-                                self.apply_frame_change(next_angles);
-                            }
-                            if ui.button("Cancel").clicked() {
-                                keep = false;
-                                self.sync_controls_from_doc();
-                            }
-                        });
-                    });
+                    },
+                );
+                if response.clicked == Some(1) {
+                    keep = false;
+                    self.apply_frame_change(next_angles);
+                } else if response.clicked.is_some() || response.dismissed {
+                    keep = false;
+                    self.sync_controls_from_doc();
+                }
             }
             Modal::DuplicateScenario { name } => {
                 let mut confirm = false;
-                Window::new("Duplicate scenario")
-                    .collapsible(false)
-                    .resizable(false)
-                    .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
-                    .show(ctx, |ui| {
-                        ui.label("Scenario name");
-                        let resp = ui.text_edit_singleline(name);
+                let response = ui::modal(
+                    ctx,
+                    "Duplicate scenario",
+                    400.0,
+                    true,
+                    &[("Cancel", Kind::Secondary), ("Create", Kind::Primary)],
+                    |ui| {
+                        field_label(ui, "Scenario name");
+                        let resp =
+                            ui.add(egui::TextEdit::singleline(name).desired_width(f32::INFINITY));
                         if resp.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
                             confirm = true;
                         }
-                        ui.add_space(8.0);
-                        ui.horizontal(|ui| {
-                            if ui.button("Create").clicked() {
-                                confirm = true;
-                            }
-                            if ui.button("Cancel").clicked() {
-                                keep = false;
-                            }
-                        });
-                    });
+                    },
+                );
+                confirm |= response.clicked == Some(1);
+                if response.clicked == Some(0) || response.dismissed {
+                    keep = false;
+                }
                 if confirm {
                     keep = false;
                     let trimmed = name.trim().to_string();
@@ -4056,29 +4129,25 @@ impl JawShiftApp {
             Modal::ExportFolder { kind, parent, name } => {
                 let kind_copy = *kind;
                 let parent_copy = parent.clone();
-                let mut confirm = false;
                 let title = match kind_copy {
                     ExportFolderKind::Labelmaps => "Export fragment labelmaps",
                     ExportFolderKind::Images => "Export scenario images",
                 };
-                Window::new(title)
-                    .collapsible(false)
-                    .resizable(false)
-                    .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
-                    .show(ctx, |ui| {
-                        ui.label("New folder name");
-                        ui.text_edit_singleline(name);
-                        ui.add_space(8.0);
-                        ui.horizontal(|ui| {
-                            if ui.button("Export").clicked() {
-                                confirm = true;
-                            }
-                            if ui.button("Cancel").clicked() {
-                                keep = false;
-                            }
-                        });
-                    });
-                if confirm {
+                let response = ui::modal(
+                    ctx,
+                    title,
+                    400.0,
+                    true,
+                    &[("Cancel", Kind::Secondary), ("Export", Kind::Primary)],
+                    |ui| {
+                        field_label(ui, "New folder name");
+                        ui.add(egui::TextEdit::singleline(name).desired_width(f32::INFINITY));
+                    },
+                );
+                if response.clicked == Some(0) || response.dismissed {
+                    keep = false;
+                }
+                if response.clicked == Some(1) {
                     keep = false;
                     let folder = name.trim().to_string();
                     let valid = !folder.is_empty()
@@ -4123,12 +4192,13 @@ impl JawShiftApp {
                 }
             }
             Modal::ReportDetails { case } => {
-                let mut proceed = false;
-                Window::new("Scenario report details")
-                    .collapsible(false)
-                    .resizable(false)
-                    .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
-                    .show(ctx, |ui| {
+                let response = ui::modal(
+                    ctx,
+                    "Scenario report details",
+                    440.0,
+                    true,
+                    &[("Cancel", Kind::Secondary), ("Continue…", Kind::Primary)],
+                    |ui| {
                         note(
                             ui,
                             "Optional. Printed in the report only; not saved in the project.",
@@ -4136,39 +4206,34 @@ impl JawShiftApp {
                         ui.add_space(4.0);
                         egui::Grid::new("report_case_grid")
                             .num_columns(2)
-                            .spacing([8.0, 6.0])
+                            .spacing([12.0, 8.0])
                             .show(ui, |ui| {
-                                ui.label("Patient");
-                                ui.text_edit_singleline(&mut case.patient);
-                                ui.end_row();
-                                ui.label("Date of birth");
-                                ui.text_edit_singleline(&mut case.birth_date);
-                                ui.end_row();
-                                ui.label("Case ID");
-                                ui.text_edit_singleline(&mut case.case_id);
-                                ui.end_row();
-                                ui.label("Surgeon / planner");
-                                ui.text_edit_singleline(&mut case.surgeon);
-                                ui.end_row();
-                                ui.label("Notes");
+                                for (label, value) in [
+                                    ("Patient", &mut case.patient),
+                                    ("Date of birth", &mut case.birth_date),
+                                    ("Case ID", &mut case.case_id),
+                                    ("Surgeon / planner", &mut case.surgeon),
+                                ] {
+                                    let label = field_label(ui, label);
+                                    ui.add(egui::TextEdit::singleline(value).desired_width(280.0))
+                                        .labelled_by(label.id);
+                                    ui.end_row();
+                                }
+                                let label = field_label(ui, "Notes");
                                 ui.add(
                                     egui::TextEdit::multiline(&mut case.notes)
                                         .desired_rows(4)
-                                        .desired_width(240.0),
-                                );
+                                        .desired_width(280.0),
+                                )
+                                .labelled_by(label.id);
                                 ui.end_row();
                             });
-                        ui.add_space(8.0);
-                        ui.horizontal(|ui| {
-                            if ui.button("Continue…").clicked() {
-                                proceed = true;
-                            }
-                            if ui.button("Cancel").clicked() {
-                                keep = false;
-                            }
-                        });
-                    });
-                if proceed {
+                    },
+                );
+                if response.clicked == Some(0) || response.dismissed {
+                    keep = false;
+                }
+                if response.clicked == Some(1) {
                     keep = false;
                     let case_clone = case.clone();
                     if let Some(doc) = &self.doc {
@@ -4193,21 +4258,23 @@ impl JawShiftApp {
                 let heading = title.clone();
                 let msg = body.clone();
                 let err_flag = *is_error;
-                Window::new(heading)
-                    .collapsible(false)
-                    .resizable(false)
-                    .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
-                    .show(ctx, |ui| {
+                let response = ui::modal(
+                    ctx,
+                    &heading,
+                    440.0,
+                    false,
+                    &[("OK", Kind::Primary)],
+                    |ui| {
                         ui.label(RichText::new(msg).color(if err_flag {
                             theme::ERROR
                         } else {
                             theme::TEXT
                         }));
-                        ui.add_space(8.0);
-                        if ui.button("OK").clicked() {
-                            keep = false;
-                        }
-                    });
+                    },
+                );
+                if response.clicked.is_some() || response.dismissed {
+                    keep = false;
+                }
             }
         }
         if keep && self.modal.is_none() {
@@ -4243,6 +4310,10 @@ impl eframe::App for JawShiftApp {
         egui::CentralPanel::default()
             .frame(Frame::new().fill(theme::CANVAS))
             .show(ui, |ui| {
+                if self.doc.is_none() {
+                    self.show_start_card(ui);
+                    return;
+                }
                 let override_labels = if self.stage == Stage::Separate {
                     self.pending_separation.as_ref().map(|(p, _, _)| p)
                 } else if self.stage == Stage::Cut {
@@ -4255,6 +4326,7 @@ impl eframe::App for JawShiftApp {
             });
         self.handle_view_events(events);
         self.show_modals(&ctx);
+        ui::drop_overlay(&ctx, "Drop a volume or project to open");
 
         if self.is_busy() || self.remesh_deadline.is_some() {
             ctx.request_repaint_after(Duration::from_millis(50));
