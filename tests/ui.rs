@@ -3,6 +3,7 @@
 
 mod common;
 
+use eframe::App as _;
 use egui::{Key, Vec2, vec2};
 use egui_kittest::{Harness, kittest::Queryable};
 use jawshift::{
@@ -149,4 +150,38 @@ fn dialogs_are_modal_and_keep_typed_text_on_a_backdrop_click() {
     harness.key_press(Key::Escape);
     harness.run_steps(4);
     assert!(harness.query_by_label("Scenario name").is_none());
+}
+
+/// Presses the window's close button while the desktop does not draw the window, so only
+/// `App::logic` runs. Returns whether the window closes.
+fn closes_while_not_drawn(harness: &mut Harness<'_, JawShiftApp>) -> bool {
+    let mut input = egui::RawInput::default();
+    input
+        .viewports
+        .entry(egui::ViewportId::ROOT)
+        .or_default()
+        .events
+        .push(egui::ViewportEvent::Close);
+    let ctx = harness.ctx.clone();
+    let output = ctx.run_logic(&input, |ctx| {
+        harness
+            .state_mut()
+            .logic(ctx, &mut eframe::Frame::_new_kittest());
+    });
+    !output
+        .viewport_commands
+        .get(&egui::ViewportId::ROOT)
+        .is_some_and(|commands| commands.contains(&egui::ViewportCommand::CancelClose))
+}
+
+#[test]
+fn closing_a_window_that_is_not_drawn_asks_about_unsaved_changes() {
+    let mut harness = build_app_with_document(false);
+    harness.state_mut().dirty = false;
+    assert!(closes_while_not_drawn(&mut harness));
+
+    harness.state_mut().dirty = true;
+    assert!(!closes_while_not_drawn(&mut harness));
+    harness.run_steps(4);
+    harness.get_by_label("Save changes before closing?");
 }

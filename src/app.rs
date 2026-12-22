@@ -4294,12 +4294,12 @@ impl JawShiftApp {
 }
 
 impl eframe::App for JawShiftApp {
-    fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
-        let ctx = ui.ctx().clone();
-        self.poll_jobs(&ctx);
+    // Runs even while the desktop does not draw the window, when `ui` does not. Closing has to be
+    // decided here, or the window would close without asking about unsaved changes.
+    fn logic(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
+        self.poll_jobs(ctx);
         self.poll_file_dialog();
 
-        // Handle close confirmation gracefully
         if ctx.input(|i| i.viewport().close_requested()) && !self.allow_close {
             if self.jobs.is_busy() {
                 ctx.send_viewport_cmd(ViewportCommand::CancelClose);
@@ -4309,7 +4309,10 @@ impl eframe::App for JawShiftApp {
                 self.modal = Some(Modal::ConfirmCloseSave);
             }
         }
+    }
 
+    fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
         self.handle_shortcuts(&ctx);
         self.update_window_title(&ctx);
         self.show_toolbar(ui);
