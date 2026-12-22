@@ -20,6 +20,7 @@ use crate::{
     scene::{export_direction, sample_voxel},
     surfaces::Mesh,
     theme,
+    ui::{HeaderLead, Icon, viewport_header_chip, viewport_hint},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -678,7 +679,7 @@ impl FourViews {
             pivot_lps: None,
             landmarks: Vec::new(),
             transforms: BTreeMap::new(),
-            view_label: "3D · drag to orbit · wheel to zoom".into(),
+            view_label: "Drag to orbit · wheel to zoom".into(),
             visibility: [BTreeMap::new(), BTreeMap::new()],
             camera: Camera3d::default(),
             camera_initialized: false,
@@ -887,40 +888,26 @@ impl FourViews {
         override_labels: Option<&Arc<Vec<u8>>>,
         events: &mut Vec<ViewEvent>,
     ) {
-        let header_h = 26.0;
+        // The title stands above the picture, never on it: every voxel stays reachable by the tools.
+        let header_h = 32.0;
         let slider_h = 20.0;
-        let header_rect = Rect::from_min_size(rect.min, vec2(rect.width(), header_h));
         let slider_rect = Rect::from_min_size(
             pos2(rect.min.x, rect.max.y - slider_h),
             vec2(rect.width(), slider_h),
         );
         let content_rect = Rect::from_min_max(
-            pos2(rect.min.x + 20.0, header_rect.max.y + 18.0),
+            pos2(rect.min.x + 20.0, rect.min.y + header_h + 16.0),
             pos2(rect.max.x - 20.0, slider_rect.min.y - 14.0),
         );
         let painter = ui.painter_at(rect);
         painter.rect_filled(rect, CornerRadius::ZERO, theme::CANVAS);
-        paint_strip(&painter, header_rect, header_rect.bottom());
 
         let spec = &ORIENTATIONS[idx];
         let accent = theme::plane_accent(idx);
-        painter.rect_filled(
-            Rect::from_min_size(
-                pos2(header_rect.left() + 8.0, header_rect.center().y - 6.0),
-                vec2(3.0, 12.0),
-            ),
-            1.5,
-            accent,
-        );
-        painter.text(
-            pos2(header_rect.left() + 17.0, header_rect.center().y),
-            Align2::LEFT_CENTER,
-            spec.title,
-            FontId::proportional(12.5),
-            accent,
-        );
+        let lead = HeaderLead::Bar(accent);
 
         let Some(doc) = doc else {
+            viewport_header_chip(&painter, rect, spec.title, "", lead);
             painter.text(
                 rect.center(),
                 Align2::CENTER_CENTER,
@@ -935,13 +922,7 @@ impl FourViews {
             "{:.1} mm · {:.1}×",
             self.crosshair_lps[spec.axis], self.slices[idx].zoom
         );
-        painter.text(
-            pos2(header_rect.right() - 8.0, header_rect.center().y),
-            Align2::RIGHT_CENTER,
-            readout,
-            FontId::monospace(11.5),
-            theme::TEXT_SECONDARY,
-        );
+        viewport_header_chip(&painter, rect, spec.title, &readout, lead);
 
         let labels_slice: &[u8] = if let Some(ov) = override_labels {
             ov
@@ -977,21 +958,7 @@ impl FourViews {
         // Clipped overlays inside content_rect
         let clipped = ui.painter_at(content_rect);
         let cross = self.slices[idx].world_to_screen(self.crosshair_lps, content_rect);
-        let cross_stroke = Stroke::new(1.0, Color32::from_rgba_unmultiplied(240, 240, 240, 130));
-        clipped.line_segment(
-            [
-                pos2(image_rect.left(), cross.y),
-                pos2(image_rect.right(), cross.y),
-            ],
-            cross_stroke,
-        );
-        clipped.line_segment(
-            [
-                pos2(cross.x, image_rect.top()),
-                pos2(cross.x, image_rect.bottom()),
-            ],
-            cross_stroke,
-        );
+        paint_crosshair(&clipped, content_rect, idx, cross);
 
         // Active cut plane intersection line
         if self.plane_gizmo.enabled && viewport.width() > 1.0 && viewport.height() > 1.0 {
@@ -1295,29 +1262,9 @@ impl FourViews {
         doc: Option<&Document>,
         events: &mut Vec<ViewEvent>,
     ) {
-        let footer_h = 26.0;
-        let view_rect = Rect::from_min_max(rect.min, pos2(rect.max.x, rect.max.y - footer_h));
-        let footer_rect = Rect::from_min_max(pos2(rect.min.x, view_rect.max.y), rect.max);
-
+        let view_rect = rect;
         let painter = ui.painter_at(rect);
         painter.rect_filled(rect, CornerRadius::ZERO, theme::CANVAS);
-        paint_strip(&painter, footer_rect, footer_rect.top());
-        let mut caption = egui::text::LayoutJob::simple_singleline(
-            self.view_label.clone(),
-            FontId::proportional(11.5),
-            theme::TEXT_SECONDARY,
-        );
-        caption.wrap =
-            egui::text::TextWrapping::truncate_at_width((footer_rect.width() - 16.0).max(20.0));
-        let caption = painter.layout_job(caption);
-        painter.galley(
-            pos2(
-                footer_rect.left() + 8.0,
-                footer_rect.center().y - caption.size().y * 0.5,
-            ),
-            caption,
-            theme::TEXT_SECONDARY,
-        );
 
         let resp = ui.allocate_rect(view_rect, Sense::click_and_drag());
 
@@ -1530,6 +1477,9 @@ impl FourViews {
             }
         }
 
+        let lead = HeaderLead::Icon(Icon::Cube3d);
+        viewport_header_chip(&painter, rect, "3D", "", lead);
+        viewport_hint(&painter, rect, &self.view_label);
         painter.rect_stroke(
             rect,
             CornerRadius::ZERO,
@@ -1620,10 +1570,34 @@ impl FourViews {
     }
 }
 
-/// Fills a pane's header or footer strip and draws the hairline that separates it from the view.
-fn paint_strip(painter: &Painter, rect: Rect, edge: f32) {
-    painter.rect_filled(rect, 0.0, theme::BACKGROUND);
-    painter.hline(rect.x_range(), edge, Stroke::new(1.0, theme::BORDER_SUBTLE));
+/// Two lines that show where the other planes cut this one, in the colours of those planes. They
+/// leave the crossing free. The dark rim keeps them readable on coloured bone.
+fn paint_crosshair(painter: &Painter, content: Rect, orientation: usize, at: Pos2) {
+    const GAP: f32 = 12.0;
+    let (vertical, horizontal) = match orientation {
+        0 => (2, 1),
+        1 => (2, 0),
+        _ => (1, 0),
+    };
+    for rim in [true, false] {
+        let stroke = |plane| {
+            if rim {
+                Stroke::new(3.0, Color32::from_black_alpha(130))
+            } else {
+                Stroke::new(1.0, theme::plane_accent(plane))
+            }
+        };
+        for (from, to) in [(content.top(), at.y - GAP), (at.y + GAP, content.bottom())] {
+            if from < to {
+                painter.vline(at.x, from..=to, stroke(vertical));
+            }
+        }
+        for (from, to) in [(content.left(), at.x - GAP), (at.x + GAP, content.right())] {
+            if from < to {
+                painter.hline(from..=to, at.y, stroke(horizontal));
+            }
+        }
+    }
 }
 
 fn draw_slice_marker(

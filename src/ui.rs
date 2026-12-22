@@ -23,6 +23,7 @@ pub enum Icon {
     Close,
     AlertCircle,
     WarningTriangle,
+    Cube3d,
 }
 
 /// Paints a crisp vector icon inside `rect`.
@@ -33,6 +34,18 @@ pub fn paint_icon(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
     let stroke = Stroke::new((s * 0.095).clamp(1.25, 2.0), color);
 
     match icon {
+        Icon::Cube3d => {
+            let [top, bottom, center] = [p(0.50, 0.12), p(0.50, 0.88), p(0.50, 0.50)];
+            let [top_left, top_right] = [p(0.16, 0.31), p(0.84, 0.31)];
+            let [bottom_left, bottom_right] = [p(0.16, 0.69), p(0.84, 0.69)];
+            painter.add(Shape::closed_line(
+                vec![top, top_right, bottom_right, bottom, bottom_left, top_left],
+                stroke,
+            ));
+            painter.line_segment([top_left, center], stroke);
+            painter.line_segment([top_right, center], stroke);
+            painter.line_segment([center, bottom], stroke);
+        }
         Icon::FolderOpen => {
             painter.add(Shape::closed_line(
                 vec![
@@ -490,6 +503,92 @@ pub fn segmented_toggle<T: PartialEq + Copy>(
             });
         });
     chosen
+}
+
+/// What stands before the name in a [`viewport_header_chip`].
+#[derive(Clone, Copy, Debug)]
+pub enum HeaderLead {
+    Bar(Color32),
+    Icon(Icon),
+}
+
+/// Title chip in the top-left corner of a pane. Returns its rect.
+pub fn viewport_header_chip(
+    painter: &Painter,
+    pane: Rect,
+    name: &str,
+    detail: &str,
+    lead: HeaderLead,
+) -> Rect {
+    let (name_color, lead_width) = match lead {
+        HeaderLead::Bar(color) => (color, 9.0),
+        HeaderLead::Icon(_) => (theme::TEXT, 17.0),
+    };
+    let name = painter.layout_no_wrap(name.into(), FontId::proportional(12.5), name_color);
+    let has_detail = !detail.is_empty();
+    let detail = painter.layout_no_wrap(
+        detail.into(),
+        FontId::monospace(11.5),
+        theme::TEXT_SECONDARY,
+    );
+    let short = (lead_width + name.size().x + 14.0).ceil();
+    let long = (short + 10.0 + detail.size().x).ceil();
+    let left_top = pane.min + vec2(8.0, 8.0);
+    let width = if has_detail { long } else { short };
+    let chip = Rect::from_min_size(left_top, vec2(width, 24.0));
+    painter.rect(
+        chip,
+        theme::RADIUS_SM,
+        theme::OVERLAY_BG,
+        Stroke::new(1.0, theme::OVERLAY_BORDER),
+        StrokeKind::Inside,
+    );
+    let x = chip.left() + 7.0;
+    let middle = chip.center().y;
+    match lead {
+        HeaderLead::Bar(color) => {
+            let bar = Rect::from_center_size(pos2(x + 1.5, middle), vec2(3.0, 12.0));
+            painter.rect_filled(bar, 1.5, color);
+        }
+        HeaderLead::Icon(icon) => {
+            let glyph = Rect::from_center_size(pos2(x + 6.0, middle), vec2(12.0, 12.0));
+            paint_icon(painter, glyph, icon, theme::TEXT_SECONDARY);
+        }
+    }
+    let name_at = pos2(x + lead_width, middle - name.size().y * 0.5);
+    painter.galley(name_at, name, name_color);
+    if has_detail {
+        let x = chip.right() - 7.0 - detail.size().x;
+        painter.vline(
+            x - 5.0,
+            (chip.top() + 6.0)..=(chip.bottom() - 6.0),
+            Stroke::new(1.0, theme::BORDER),
+        );
+        let detail_at = pos2(x, middle - detail.size().y * 0.5);
+        painter.galley(detail_at, detail, theme::TEXT_SECONDARY);
+    }
+    chip
+}
+
+/// Quiet text on a translucent chip in the bottom-left corner of a pane; it is cut to fit.
+pub fn viewport_hint(painter: &Painter, pane: Rect, text: &str) {
+    let mut job = egui::text::LayoutJob::simple_singleline(
+        text.into(),
+        FontId::proportional(12.0),
+        theme::TEXT_SECONDARY,
+    );
+    job.wrap = egui::text::TextWrapping::truncate_at_width((pane.width() - 28.0).max(20.0));
+    let galley = painter.layout_job(job);
+    let size = galley.size() + vec2(12.0, 6.0);
+    let rect = Rect::from_min_size(pos2(pane.left() + 8.0, pane.bottom() - size.y - 8.0), size);
+    painter.rect(
+        rect,
+        theme::RADIUS_SM,
+        theme::OVERLAY_BG,
+        Stroke::new(1.0, theme::OVERLAY_BORDER),
+        StrokeKind::Inside,
+    );
+    painter.galley(rect.min + vec2(6.0, 3.0), galley, theme::TEXT_SECONDARY);
 }
 
 /// A one-pixel separator line across the available width.
