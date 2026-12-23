@@ -164,8 +164,13 @@ pub fn execute(
         ));
     }
 
-    // Clone only metadata into a lightweight candidate document (Arc volumes are O(1)).
+    // Clone only metadata into a lightweight candidate document: `Arc` volumes are O(1), and seeds
+    // and barriers, which no command uses, stay out of it.
+    let seeds = std::mem::take(&mut doc.seeds);
+    let barriers = std::mem::take(&mut doc.barriers);
     let mut candidate = doc.clone();
+    doc.seeds = seeds;
+    doc.barriers = barriers;
     if let Some(name) = scenario {
         if !candidate.scenarios.contains_key(name) {
             return Err(JawShiftError::validation(format!(
