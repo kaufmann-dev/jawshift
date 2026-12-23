@@ -329,6 +329,10 @@ impl JawShiftApp {
     }
 
     fn poll_file_dialog(&mut self) {
+        // The chosen path waits until a computation that started meanwhile is done.
+        if self.jobs.is_busy() {
+            return;
+        }
         let received = match self.file_dialog.as_ref() {
             Some((_, rx)) => match rx.try_recv() {
                 Ok(path) => Some(path),
@@ -1828,6 +1832,7 @@ impl JawShiftApp {
 
         if let Some(deadline) = self.remesh_deadline
             && !self.jobs.is_busy()
+            && self.modal.is_none()
             && Instant::now() >= deadline
         {
             self.remesh_deadline = None;
@@ -2199,7 +2204,7 @@ impl JawShiftApp {
                         {
                             self.views.profile_view(doc);
                         }
-                        if busy
+                        if self.jobs.is_busy()
                             && Button::new("Cancel computation", Kind::Danger)
                                 .icon(Icon::Close)
                                 .show(ui)
@@ -4034,7 +4039,7 @@ impl JawShiftApp {
                 match response.clicked {
                     Some(2) => {
                         keep = false;
-                        self.after_save_close = true;
+                        self.after_save_close = !self.is_busy();
                         self.trigger_save(false);
                     }
                     Some(1) => {
