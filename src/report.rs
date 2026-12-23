@@ -380,8 +380,9 @@ impl FontKit {
 
     fn text_width_mm(&self, text: &str, pt_size: f64, weight: FontWeight) -> f64 {
         let font = self.ab(weight);
-        // ab_glyph px_scale matches typographic em height in points
-        let scaled = font.as_scaled(PxScale::from(pt_size as f32));
+        // A `PxScale` is the height from descent to ascent, while a point size is the em height.
+        let em = font.units_per_em().unwrap_or(font.height_unscaled());
+        let scaled = font.as_scaled(PxScale::from(pt_size as f32 * font.height_unscaled() / em));
         let mut width_pt = 0.0f32;
         let mut prev = None;
         for ch in text.chars() {
@@ -1576,4 +1577,17 @@ pub fn export_report_with_size(
         .map(|((label, pre_img), (_, post_img))| (label, crop_pair(&pre_img, &post_img, 0.03)))
         .collect();
     write_report_pdf(path, &data, &pairs)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn text_is_measured_as_wide_as_the_pdf_draws_it() {
+        let fonts = FontKit::load().unwrap();
+        // Inter's em dash is exactly one em wide, which is an inch at 72 points.
+        let width = fonts.text_width_mm("\u{2014}", 72.0, FontWeight::Regular);
+        assert!((width - 25.4).abs() < 1e-3, "{width}");
+    }
 }
