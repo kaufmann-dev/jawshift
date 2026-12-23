@@ -565,3 +565,12 @@ fn aligners_export_converts_ras_displacements_and_rejects_split_dentition() {
     let parsed_split = read_landmarks(&split_path).unwrap();
     assert!(aligner_movements(&mut doc, &parsed_split).is_err());
 }
+
+#[test]
+fn both_proximal_segments_name_their_own_movement() {
+    let fragments = common::make_document().fragment_descriptors().unwrap();
+    for proximal in ProximalId::ALL {
+        let fragment = &fragments[&proximal.label()];
+        assert_eq!(fragment.motion.as_deref(), Some(fragment.id.as_str()));
+    }
+}

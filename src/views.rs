@@ -1677,3 +1677,39 @@ fn closest_point_on_axis(
         (b * e - d) / denom
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn polygon_covers_the_same_voxels_along_both_axes() {
+        let geometry = Geometry::new(
+            [8; 3],
+            [1.0; 3],
+            [0.0; 3],
+            [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
+        )
+        .unwrap();
+        let empty = vec![0u8; geometry.voxel_count()];
+        let doc = Document::new(
+            geometry,
+            empty.clone(),
+            empty.clone(),
+            empty.clone(),
+            empty,
+            "synthetic.nii.gz".into(),
+        );
+        let mut slice = SliceView::new(0);
+        slice.reset_for_geometry(&doc.geometry);
+        slice.polygon_world = [(1.4, 1.4), (5.6, 1.4), (5.6, 5.6), (1.4, 5.6)]
+            .map(|(x, y)| DVec3::new(x, y, 3.0))
+            .to_vec();
+        let mut indices = slice.rasterize_polygon(&doc, DVec3::splat(3.0));
+        indices.sort_unstable();
+        let expected: Vec<u32> = (2..=5)
+            .flat_map(|y| (2..=5).map(move |x| (3 * 8 + y) * 8 + x))
+            .collect();
+        assert_eq!(indices, expected);
+    }
+}
