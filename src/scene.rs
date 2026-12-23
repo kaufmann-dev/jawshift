@@ -23,6 +23,8 @@ use crate::{
     surfaces::Mesh,
 };
 
+/// Largest square image side: what every graphics device supports.
+pub const MAX_IMAGE_SIZE: i64 = 8192;
 pub const EXPORT_IMAGE_SIZE: u32 = 2048;
 pub const REPORT_IMAGE_SIZE: u32 = 1600;
 

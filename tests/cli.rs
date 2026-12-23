@@ -282,3 +282,54 @@ fn cli_batch_commits_atomically_and_rolls_back_on_error() {
     assert_eq!(inspected["active_scenario"], "Plan A");
     assert_eq!(inspected["scenarios"]["Plan A"]["accepted"], true);
 }
+
+#[test]
+fn cli_rejects_misspelled_batch_fields_and_unusable_image_sizes() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let project = save_fixture(dir.path(), "strict.jawshift");
+    let proj = project.to_str().unwrap();
+    let bytes_before = fs::read(&project).unwrap();
+    let ops = dir.path().join("ops.json");
+    for (op, expected) in [
+        (
+            serde_json::json!({ "operation": "create_scenario", "name": "Copy", "form": "Scenario 1" }),
+            "form",
+        ),
+        (
+            serde_json::json!({
+                "operation": "reset_proximal_rotations",
+                "scenario": "Scenario 1",
+                "targets": ["left-proximal"],
+                "clear_pivots": "yes"
+            }),
+            "clear_pivots",
+        ),
+    ] {
+        fs::write(&ops, serde_json::json!([op]).to_string()).unwrap();
+        let (code, err) = cli(&["batch", proj, ops.to_str().unwrap()]);
+        assert_eq!(code, 1);
+        assert!(err["error"].as_str().unwrap().contains(expected), "{err}");
+    }
+    assert_eq!(fs::read(&project).unwrap(), bytes_before);
+
+    for size in ["0", "40000"] {
+        let (code, err) = cli(&[
+            "pick",
+            proj,
+            "--scenario",
+            "Scenario 1",
+            "--view",
+            "axial",
+            "--position",
+            "10",
+            "--x",
+            "0.5",
+            "--y",
+            "0.5",
+            "--size",
+            size,
+        ]);
+        assert_eq!(code, 1);
+        assert!(err["error"].as_str().unwrap().contains("--size"), "{err}");
+    }
+}

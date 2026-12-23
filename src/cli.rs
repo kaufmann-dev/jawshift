@@ -24,8 +24,8 @@ use crate::{
     prepared::{PreparedGeometry, prepare_geometry},
     report::{CaseInfo, export_report_with_size},
     scene::{
-        EXPORT_IMAGE_SIZE, EXPORT_VIEWS, PREVIEW_VIEWS, REPORT_IMAGE_SIZE, Scene, VIEW_NAMES,
-        save_png,
+        EXPORT_IMAGE_SIZE, EXPORT_VIEWS, MAX_IMAGE_SIZE, PREVIEW_VIEWS, REPORT_IMAGE_SIZE, Scene,
+        VIEW_NAMES, save_png,
     },
     storage::{FileVersion, export_labelmaps, file_version, load_project, save_project},
 };
@@ -239,7 +239,7 @@ enum CliCommand {
         out: PathBuf,
         #[arg(long, num_args = 1..)]
         hide: Vec<String>,
-        #[arg(long, default_value_t = 1024)]
+        #[arg(long, default_value_t = 1024, value_parser = clap::value_parser!(u32).range(1..=MAX_IMAGE_SIZE))]
         size: u32,
     },
     /// Return fragment identity and baseline point at normalized top-left image coordinates.
@@ -257,7 +257,7 @@ enum CliCommand {
         position: Option<f64>,
         #[arg(long, num_args = 1..)]
         hide: Vec<String>,
-        #[arg(long, default_value_t = 1024)]
+        #[arg(long, default_value_t = 1024, value_parser = clap::value_parser!(u32).range(1..=MAX_IMAGE_SIZE))]
         size: u32,
     },
     /// Export moved fragment labelmaps (NIfTI) and manifest.json on a shared grid.
@@ -277,7 +277,7 @@ enum CliCommand {
         out: PathBuf,
         #[arg(long, num_args = 1..)]
         hide: Vec<String>,
-        #[arg(long, hide = true)]
+        #[arg(long, hide = true, value_parser = clap::value_parser!(u32).range(1..=MAX_IMAGE_SIZE))]
         size: Option<u32>,
     },
     /// Export landscape A4 PDF plan summary for surgeons.
@@ -299,7 +299,7 @@ enum CliCommand {
         surgeon: String,
         #[arg(long, default_value = "")]
         notes: String,
-        #[arg(long, hide = true)]
+        #[arg(long, hide = true, value_parser = clap::value_parser!(u32).range(1..=MAX_IMAGE_SIZE))]
         image_size: Option<u32>,
     },
     /// Export jaw movements as plan.toml tables for the aligners app.
@@ -435,9 +435,19 @@ fn parse_json_arg(arg: &str) -> Result<serde_json::Value> {
     serde_json::from_str(&text).map_err(|e| JawShiftError::validation(format!("Invalid JSON: {e}")))
 }
 
+fn take_flag(obj: &mut serde_json::Map<String, serde_json::Value>, key: &str) -> Result<bool> {
+    match obj.remove(key) {
+        None | Some(serde_json::Value::Null) => Ok(false),
+        Some(serde_json::Value::Bool(flag)) => Ok(flag),
+        _ => Err(JawShiftError::validation(format!(
+            "{key} must be true or false."
+        ))),
+    }
+}
+
 fn parse_batch_command(
     operation: &str,
-    mut obj: serde_json::Map<String, serde_json::Value>,
+    obj: &mut serde_json::Map<String, serde_json::Value>,
 ) -> Result<Command> {
     match operation {
         "create_scenario" => {
@@ -576,17 +586,17 @@ fn parse_batch_command(
                     .ok_or_else(|| JawShiftError::validation("Invalid proximal target."))?;
                 targets.push(ProximalId::parse(s)?);
             }
-            let clear_pivots = obj
-                .remove("clear_pivots")
-                .and_then(|v| v.as_bool())
-                .unwrap_or(false);
+            let clear_pivots = take_flag(obj, "clear_pivots")?;
             Ok(Command::ResetProximalRotations {
                 targets,
                 clear_pivots,
             })
         }
         "set_symmetry_reference" => {
-            let right = obj.remove("right").and_then(|v| v.as_f64());
+            let right = match obj.remove("right") {
+                None | Some(serde_json::Value::Null) => None,
+                Some(v) => Some(serde_json::from_value(v)?),
+            };
             let point = match obj.remove("point") {
                 None | Some(serde_json::Value::Null) => None,
                 Some(v) => Some(serde_json::from_value(v)?),
@@ -598,10 +608,7 @@ fn parse_batch_command(
                 .remove("name")
                 .and_then(|v| v.as_str().map(String::from))
                 .ok_or_else(|| JawShiftError::validation("set_measurement requires name."))?;
-            let remove = obj
-                .remove("remove")
-                .and_then(|v| v.as_bool())
-                .unwrap_or(false);
+            let remove = take_flag(obj, "remove")?;
             let kind = match obj.remove("kind") {
                 None | Some(serde_json::Value::Null) => None,
                 Some(serde_json::Value::String(s)) => Some(MeasurementKind::parse(&s)?),
@@ -648,13 +655,11 @@ fn parse_batch_command(
                 .remove("name")
                 .and_then(|v| v.as_str().map(String::from))
                 .ok_or_else(|| JawShiftError::validation("set_landmark requires name."))?;
-            let remove = obj
-                .remove("remove")
-                .and_then(|v| v.as_bool())
-                .unwrap_or(false);
-            let fragment = obj
-                .remove("fragment")
-                .and_then(|v| v.as_str().map(String::from));
+            let remove = take_flag(obj, "remove")?;
+            let fragment = match obj.remove("fragment") {
+                None | Some(serde_json::Value::Null) => None,
+                Some(v) => Some(serde_json::from_value(v)?),
+            };
             let point = match obj.remove("point") {
                 None | Some(serde_json::Value::Null) => None,
                 Some(v) => Some(serde_json::from_value(v)?),
@@ -1297,7 +1302,12 @@ fn dispatch(cmd: CliCommand) -> Result<serde_json::Value> {
                             None,
                         )
                     } else {
-                        let cmd = parse_batch_command(&op, obj)?;
+                        let cmd = parse_batch_command(&op, &mut obj)?;
+                        if let Some(field) = obj.keys().next() {
+                            return Err(JawShiftError::validation(format!(
+                                "Unknown field {field:?}"
+                            )));
+                        }
                         execute(&mut doc, None, cmd, sc.as_deref(), None)
                     }
                 })();
