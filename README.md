@@ -120,6 +120,7 @@ cargo test --locked
 Headless rendering and UI tests require a graphics driver (software Vulkan such as Mesa Lavapipe is sufficient).
 
 To release, update `version` in `Cargo.toml`, commit on `main`, and push a matching tag such as `v0.3.0`. GitHub Actions
-builds and publishes all platform installers.
+builds and publishes all platform installers. If GitHub has no free Mac runner, the release goes out without the
+`.dmg`; rerun the failed jobs of that run later to add it.
 
 [appimage]: https://github.com/kaufmann-dev/jawshift/releases/latest/download/jawshift-linux-x86_64.AppImage
