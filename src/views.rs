@@ -350,7 +350,7 @@ impl SliceView {
         let mut xs = Vec::new();
         let n = poly.len();
         for row in min_y..=max_y {
-            let y = row as f64 + 0.5;
+            let y = row as f64;
             xs.clear();
             for i in 0..n {
                 let (x1, y1) = poly[i];
