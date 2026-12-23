@@ -2,6 +2,7 @@
 
 use std::{
     collections::{BTreeMap, BTreeSet},
+    panic::{AssertUnwindSafe, catch_unwind},
     path::PathBuf,
     sync::Arc,
     thread,
@@ -216,7 +217,15 @@ impl JobRunner {
                     w();
                 }
             };
-            let result = execute_job(request, &progress_cb, &token);
+            // A panic must still finish the job, or the app stays busy and cannot save.
+            let result = catch_unwind(AssertUnwindSafe(|| {
+                execute_job(request, &progress_cb, &token)
+            }))
+            .unwrap_or_else(|_| {
+                Err(JawShiftError::validation(
+                    "The computation stopped unexpectedly.",
+                ))
+            });
             let _ = tx.send(JobEvent::Finished {
                 id,
                 revision,
