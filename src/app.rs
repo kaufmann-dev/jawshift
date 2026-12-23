@@ -1062,6 +1062,11 @@ impl JawShiftApp {
             self.sync_cut_controls();
             return;
         }
+        if self.selected_plane_from_doc().is_some_and(|plane| {
+            plane.origin == self.plane_origin_draft && plane.normal == self.plane_normal_draft
+        }) {
+            return;
+        }
         let unit_n = (n / n.length()).to_array();
         let mut geom = doc.cuts[&self.edited_cut].geometry.clone();
         match &mut geom {
@@ -1117,6 +1122,9 @@ impl JawShiftApp {
             CutGeometry::Bsso { midline, .. } => {
                 *midline = self.midline_draft;
             }
+        }
+        if geom == doc.cuts[&self.edited_cut].geometry {
+            return;
         }
         if let Err(err) = self.run_command(
             Command::ReplaceCut {
@@ -2552,8 +2560,9 @@ impl JawShiftApp {
                 2,
                 has_doc,
             );
-            if committed {
-                let next = self.frame_draft;
+            let next = self.frame_draft;
+            let current = self.doc.as_ref().map(|d| frame_to_euler_deg(&d.frame));
+            if committed && current != Some(next) {
                 let has_work = self.doc.as_ref().is_some_and(|d| {
                     d.symmetry_right.is_some()
                         || d.scenarios
@@ -3005,6 +3014,7 @@ impl JawShiftApp {
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
                     field_label(ui, "BSSO midline R");
+                    let before = self.midline_draft;
                     let resp = ui::numeric_field(
                         ui,
                         vec2(110.0, 26.0),
@@ -3014,6 +3024,7 @@ impl JawShiftApp {
                             .fixed_decimals(2)
                             .suffix(" mm"),
                     );
+                    ui::keep_unedited(&resp, before, &mut self.midline_draft, 2);
                     if resp.drag_stopped() || resp.lost_focus() {
                         self.commit_region_edit();
                     }
@@ -3297,6 +3308,7 @@ impl JawShiftApp {
                         }
                         let enabled = can_move && (idx < 3 || pivot_set);
                         field_label(ui, label);
+                        let before = self.motion_values_draft[idx];
                         let resp = ui
                             .add_enabled_ui(enabled, |ui| {
                                 ui::numeric_field(
@@ -3310,6 +3322,7 @@ impl JawShiftApp {
                                 )
                             })
                             .inner;
+                        ui::keep_unedited(&resp, before, &mut self.motion_values_draft[idx], 2);
                         if resp.changed() {
                             changed_any = true;
                         }

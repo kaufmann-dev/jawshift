@@ -691,6 +691,14 @@ pub fn numeric_field(ui: &mut Ui, size: Vec2, value: DragValue<'_>) -> Response 
     .inner
 }
 
+/// Restores the value of a numeric field that was left without typing, which would otherwise round
+/// it to the shown decimals.
+pub fn keep_unedited(response: &Response, before: f64, value: &mut f64, decimals: usize) {
+    if response.lost_focus() && format!("{before:.decimals$}") == format!("{value:.decimals$}") {
+        *value = before;
+    }
+}
+
 /// Three-axis horizontal numeric input (`R`, `A`, `S` or custom axis labels) sized to fit a 350 px sidebar.
 ///
 /// Returns `(changed_now, committed)` where `committed` is true on focus loss or Enter/drag stop.
@@ -720,6 +728,7 @@ pub fn vec3_inputs(
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = gap;
                 for i in 0..3 {
+                    let before = values[i];
                     let resp = numeric_field(
                         ui,
                         Vec2::new(cell_w, 26.0),
@@ -729,6 +738,7 @@ pub fn vec3_inputs(
                             .fixed_decimals(decimals)
                             .prefix(format!("{} ", axes[i])),
                     );
+                    keep_unedited(&resp, before, &mut values[i], decimals);
                     if resp.changed() {
                         changed = true;
                     }
