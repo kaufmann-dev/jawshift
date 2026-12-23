@@ -1817,14 +1817,12 @@ impl JawShiftApp {
                 Err(JawShiftError::Cancelled) => {
                     self.after_save_close = false;
                     self.status = "Computation cancelled.".into();
-                    if self.close_after_cancel {
-                        self.close_after_cancel = false;
-                        self.allow_close = true;
-                        ctx.send_viewport_cmd(ViewportCommand::Close);
-                    }
                 }
                 Err(err) => self.show_error(err.to_string()),
                 Ok(output) => self.handle_job_output(ctx, job_rev, output),
+            }
+            if std::mem::take(&mut self.close_after_cancel) {
+                ctx.send_viewport_cmd(ViewportCommand::Close);
             }
         }
 
@@ -4013,7 +4011,6 @@ impl JawShiftApp {
                 );
                 if response.clicked == Some(1) {
                     keep = false;
-                    self.dirty = false;
                     self.execute_pending_action(pending);
                 } else if response.clicked.is_some() || response.dismissed {
                     keep = false;
@@ -4066,8 +4063,12 @@ impl JawShiftApp {
                 );
                 if response.clicked == Some(1) {
                     keep = false;
-                    self.close_after_cancel = true;
-                    self.jobs.cancel();
+                    if self.jobs.is_busy() {
+                        self.close_after_cancel = true;
+                        self.jobs.cancel();
+                    } else {
+                        ctx.send_viewport_cmd(ViewportCommand::Close);
+                    }
                 } else if response.clicked.is_some() || response.dismissed {
                     keep = false;
                 }
