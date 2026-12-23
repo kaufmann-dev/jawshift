@@ -890,7 +890,7 @@ impl Document {
                 label: 4,
                 name: "Right proximal".into(),
                 anatomy: 3,
-                motion: None,
+                motion: Some("right-proximal".into()),
                 cut_id: Some("bsso".into()),
             },
         );
