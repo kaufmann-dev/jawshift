@@ -170,3 +170,35 @@ fn export_labelmaps_writes_shared_grid_and_preserves_overlaps() {
     // Refuses non-empty export folder
     assert!(export_labelmaps(&mut doc, &out_dir, None, &CancellationToken::new()).is_err());
 }
+
+#[cfg(unix)]
+#[test]
+fn saving_keeps_normal_file_permissions() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let dir = TempDir::new().unwrap();
+    let mode = |path: &std::path::Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+    let plain = dir.path().join("plain");
+    fs::write(&plain, b"").unwrap();
+
+    let path = dir.path().join("case.jawshift");
+    let mut doc = common::make_document();
+    let mut save = || {
+        save_project(
+            &mut doc,
+            &path,
+            None,
+            false,
+            None,
+            &CancellationToken::new(),
+        )
+        .unwrap()
+    };
+    save();
+    assert_eq!(mode(&path), mode(&plain));
+
+    // A file that the user made private stays private.
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+    save();
+    assert_eq!(mode(&path), 0o600);
+}

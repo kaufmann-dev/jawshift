@@ -625,7 +625,7 @@ pub fn save_project(
         .ok_or_else(|| JawShiftError::validation("Invalid destination path."))?;
     fs::create_dir_all(parent)?;
 
-    let mut tmp = NamedTempFile::new_in(parent)?;
+    let mut tmp = replacement_file(&destination, parent)?;
     {
         let mut zip = ZipWriter::new(tmp.as_file_mut());
         let stored = SimpleFileOptions::default()
@@ -696,6 +696,23 @@ pub fn save_project(
         .map_err(|e| JawShiftError::Io(e.error))?;
     file_version(&destination)
         .ok_or_else(|| JawShiftError::validation("Saved project could not be verified on disk."))
+}
+
+/// A temporary file in `parent` to be persisted as `destination`, with the permissions of the file
+/// it replaces or those of a normal new file. Temporary files are private to the user by default.
+pub fn replacement_file(destination: &Path, parent: &Path) -> Result<NamedTempFile> {
+    let mut builder = tempfile::Builder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        builder.permissions(fs::Permissions::from_mode(0o666));
+    }
+    let tmp = builder.tempfile_in(parent)?;
+    #[cfg(unix)]
+    if let Ok(existing) = fs::metadata(destination) {
+        tmp.as_file().set_permissions(existing.permissions())?;
+    }
+    Ok(tmp)
 }
 
 /// Rejects duplicate object keys in raw JSON text before deserialization.

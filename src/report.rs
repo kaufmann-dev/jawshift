@@ -23,12 +23,12 @@ use krilla::{
     text::{Font as PdfFont, TextDirection},
 };
 use serde::Serialize;
-use tempfile::NamedTempFile;
 
 use crate::{
     error::{JawShiftError, Result},
     model::{CutId, Document, MotionTarget, ProximalId},
     scene::{REPORT_IMAGE_SIZE, REPORT_VIEWS, Scene},
+    storage::replacement_file,
     symmetry::{landmark_results, measurement_results},
 };
 
@@ -1525,7 +1525,7 @@ pub fn write_report_pdf(
         return Err(JawShiftError::pdf("The PDF writer produced an empty file."));
     }
 
-    let mut tmp = NamedTempFile::new_in(parent)?;
+    let mut tmp = replacement_file(&destination, parent)?;
     tmp.write_all(&bytes)?;
     tmp.as_file().sync_all()?;
     tmp.persist(&destination)
