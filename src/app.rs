@@ -1301,6 +1301,10 @@ impl JawShiftApp {
         if self.stage != Stage::Cut {
             return;
         }
+        if self.jobs.is_busy() {
+            self.update_cut_plane_gizmo();
+            return;
+        }
         let Some(doc) = &self.doc else {
             return;
         };
