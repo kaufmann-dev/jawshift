@@ -268,6 +268,11 @@ pub fn cached_surfaces(
             && let Ok(file) = File::open(path)
             && let Ok(meshes) = read_meshes_binary(BufReader::new(file), CACHE_BYTES)
         {
+            // Pruning removes the files that were not used for the longest time.
+            let _ = File::options()
+                .append(true)
+                .open(path)
+                .and_then(|file| file.set_modified(SystemTime::now()));
             report(progress, 1.0, "Loaded local display cache");
             return Ok(meshes);
         }
