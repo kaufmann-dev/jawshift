@@ -876,7 +876,7 @@ pub fn validate_region(region: &BoxRegion) -> Result<(DVec3, DVec3)> {
 }
 
 pub fn validate_name(value: &str) -> bool {
-    !value.trim().is_empty() && value.len() <= 256
+    !value.trim().is_empty() && value.chars().count() <= 256
 }
 
 pub fn validate_cut(cut: &Cut) -> Result<()> {
