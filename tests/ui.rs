@@ -3,13 +3,27 @@
 
 mod common;
 
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+};
+
 use eframe::App as _;
+use egui::accesskit::Role;
 use egui::{Key, Vec2, vec2};
-use egui_kittest::{Harness, kittest::Queryable};
+use egui_kittest::{
+    Harness,
+    kittest::{NodeT as _, Queryable},
+};
+use glam::DMat3;
 use jawshift::{
     app::{JawShiftApp, Stage},
     commands::{Command, execute},
+    engine::default_cuts,
     error::CancellationToken,
+    geometry::{Geometry, mat3_to_row_major},
+    model::{CutGeometry, CutId, Document},
+    nifti::write_u8_nifti_gz,
     surfaces::make_surfaces,
 };
 
@@ -20,7 +34,7 @@ fn picture(harness: &mut Harness<'_, JawShiftApp>, name: &str) -> image::RgbaIma
     let picture = harness.render().unwrap();
     if let Some(folder) = std::env::var_os("JAWSHIFT_PICTURES") {
         picture
-            .save(std::path::Path::new(&folder).join(format!("{name}.png")))
+            .save(Path::new(&folder).join(format!("{name}.png")))
             .unwrap();
     }
     picture
@@ -184,4 +198,147 @@ fn closing_a_window_that_is_not_drawn_asks_about_unsaved_changes() {
     assert!(!closes_while_not_drawn(&mut harness));
     harness.run_steps(4);
     harness.get_by_label("Save changes before closing?");
+}
+
+#[derive(Debug)]
+struct Dropped(PathBuf);
+
+impl egui::DroppedFile for Dropped {
+    fn path(&self) -> &Path {
+        &self.0
+    }
+
+    fn bytes(&self) -> Result<Vec<u8>, String> {
+        std::fs::read(&self.0).map_err(|err| err.to_string())
+    }
+}
+
+#[test]
+fn discarding_for_a_file_that_does_not_open_keeps_the_changes_unsaved() {
+    let mut harness = build_app_with_document(false);
+    harness.state_mut().dirty = true;
+    let missing = tempfile::TempDir::new().unwrap().path().join("gone.nii.gz");
+    harness
+        .input_mut()
+        .dropped_files
+        .push(Arc::new(Dropped(missing)));
+    harness.run_steps(4);
+    harness.get_by_label("Discard").click();
+    harness.run_steps(4);
+    while harness.state().is_busy() {
+        harness.step();
+    }
+    assert!(harness.state().doc.is_some());
+    assert!(harness.state().dirty);
+}
+
+#[test]
+fn closing_during_a_computation_still_asks_about_unsaved_changes() {
+    let mut harness = build_app_with_document(false);
+    harness.state_mut().dirty = true;
+    // Large enough to still be loading when the dialog is answered.
+    let size = 200;
+    let geometry = Geometry::new(
+        [size; 3],
+        [1.0; 3],
+        [0.0; 3],
+        mat3_to_row_major(DMat3::IDENTITY),
+    )
+    .unwrap();
+    let mut data = vec![0; geometry.voxel_count()];
+    data[..size * size * size / 2].fill(1);
+    let dir = tempfile::TempDir::new().unwrap();
+    let path = dir.path().join("large.nii.gz");
+    write_u8_nifti_gz(&path, &data, &geometry).unwrap();
+    harness.state_mut().load_path(path);
+    assert!(!closes_while_not_drawn(&mut harness));
+    harness.run_steps(4);
+    harness.get_by_label("Yes, cancel and close").click();
+    harness.run_steps(4);
+    while harness.state().is_busy() {
+        harness.step();
+    }
+    assert!(!closes_while_not_drawn(&mut harness));
+    harness.run_steps(4);
+    harness.get_by_label("Save changes before closing?");
+}
+
+/// Clicks into the numeric field `index` and out again without typing.
+fn visit_field(harness: &mut Harness<'_, JawShiftApp>, index: usize, beside: &str) {
+    let field = harness
+        .get_all_by_role(Role::SpinButton)
+        .nth(index)
+        .unwrap();
+    field.click();
+    harness.run_steps(4);
+    harness.get_by_label(beside).click();
+    harness.run_steps(4);
+}
+
+#[test]
+fn visiting_a_numeric_field_without_typing_changes_nothing() {
+    let mut harness = build_app_with_document(false);
+    let doc = harness.state_mut().doc.as_mut().unwrap();
+    let cut = doc.cuts.get_mut(&CutId::Lefort1).unwrap();
+    if let CutGeometry::Lefort { planes, region, .. } = &mut cut.geometry {
+        let plane = planes.get_mut("upper").unwrap();
+        plane.origin[0] = 12.3456;
+        plane.normal = [
+            0.0,
+            0.123_456_789,
+            -(1.0 - 0.123_456_789_f64.powi(2)).sqrt(),
+        ];
+        region.min[0] = 0.1234;
+    }
+    let cuts = doc.cuts.clone();
+    let revision = doc.revision;
+
+    // The first angle of the head reference frame, which resets the cuts when it changes.
+    visit_field(&mut harness, 3, "Orient the skull");
+    assert_eq!(harness.state().doc.as_ref().unwrap().revision, revision);
+
+    harness.get_by_label("Cut").click();
+    harness.run_steps(6);
+    for index in [0, 4, 6] {
+        visit_field(&mut harness, index, "Define bone fragments");
+        let doc = harness.state().doc.as_ref().unwrap();
+        assert_eq!(doc.cuts, cuts, "field {index}");
+        assert_eq!(doc.revision, revision, "field {index}");
+    }
+}
+
+#[test]
+fn opening_another_volume_resets_the_editing_region() {
+    let mut harness = build_app_with_document(false);
+    let geometry = Geometry::new(
+        [8, 9, 10],
+        [1.0; 3],
+        [0.0; 3],
+        mat3_to_row_major(DMat3::IDENTITY),
+    )
+    .unwrap();
+    let count = geometry.voxel_count();
+    let mut doc = Document::new(
+        geometry,
+        vec![1; count],
+        vec![1; count],
+        vec![0; count],
+        vec![0; count],
+        "small.nii.gz".into(),
+    );
+    doc.cuts = default_cuts(&doc).unwrap();
+    harness
+        .state_mut()
+        .load_document_for_test(doc, Default::default(), vec![0; 16]);
+    harness.run_steps(4);
+    harness.get_by_label("Separate").click();
+    harness.run_steps(6);
+    // Brush diameter, start X, Y, Z, then end X, Y, Z.
+    let ends: Vec<_> = harness
+        .get_all_by_role(Role::SpinButton)
+        .skip(4)
+        .take(3)
+        .map(|field| field.accesskit_node().numeric_value())
+        .collect();
+    assert_eq!(ends, [Some(10.0), Some(9.0), Some(8.0)]);
 }
