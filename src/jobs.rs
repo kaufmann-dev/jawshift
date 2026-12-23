@@ -230,7 +230,8 @@ impl JobRunner {
         Ok(id)
     }
 
-    /// Drains pending events; returns `(latest_progress, completed_job)` discarding cancelled results.
+    /// Drains pending events; returns `(latest_progress, completed_job)`, discarding cancelled
+    /// results unless they wrote a file.
     pub fn poll(&mut self) -> PollUpdate {
         let mut latest_progress = None;
         let mut finished = None;
@@ -257,7 +258,16 @@ impl JobRunner {
                     if let Some((aid, token)) = &self.active
                         && *aid == id
                     {
-                        let was_cancelled = token.is_cancelled();
+                        // A cancel that came too late to stop a file from being written does not
+                        // undo it.
+                        let was_cancelled = token.is_cancelled()
+                            && !matches!(
+                                result,
+                                Ok(JobOutput::Saved { .. }
+                                    | JobOutput::ExportedLabelmaps { .. }
+                                    | JobOutput::ExportedImages { .. }
+                                    | JobOutput::ExportedReport { .. })
+                            );
                         self.active = None;
                         if was_cancelled {
                             finished = Some((revision, Err(JawShiftError::Cancelled)));
