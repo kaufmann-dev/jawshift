@@ -613,6 +613,8 @@ impl JawShiftApp {
         self.pending_fragments = None;
         self.scene_cache.clear();
         self.pick_mode = None;
+        self.last_point_lps = None;
+        self.roi_end = [0.0; 3];
         self.dirty = is_import;
         self.stage = Stage::Orient;
         self.cache_active_scene();
