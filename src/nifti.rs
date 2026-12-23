@@ -825,7 +825,7 @@ fn mat3_to_nifti_quaternion(mut r: DMat3) -> (f64, [f64; 3]) {
     let r33 = mat3_elem(r, 2, 2);
 
     let trace = r11 + r22 + r33 + 1.0;
-    let (mut a, mut b, mut c, mut d) = if trace > 0.5 {
+    let (a, mut b, mut c, mut d) = if trace > 0.5 {
         let a = 0.5 * trace.sqrt();
         (
             a,
@@ -862,12 +862,10 @@ fn mat3_to_nifti_quaternion(mut r: DMat3) -> (f64, [f64; 3]) {
         )
     };
     if a < 0.0 {
-        a = -a;
         b = -b;
         c = -c;
         d = -d;
     }
-    let _ = a;
     (qfac, [b, c, d])
 }
 

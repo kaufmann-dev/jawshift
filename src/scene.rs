@@ -565,7 +565,6 @@ impl Scene {
                     let plan = self
                         .doc
                         .world_to_plan(self.doc.geometry.index_to_world(DVec3::new(cx, cy, cz)));
-                    // Python: `corners @ rotation` = `rot.transpose() * plan`
                     let oriented = rot.transpose() * plan;
                     low = low.min(oriented);
                     high = high.max(oriented);
@@ -612,7 +611,6 @@ impl Scene {
                     plane_pt[axis] = pos;
                     plane_pt[u_axis] = mid_u + cu;
                     plane_pt[v_axis] = mid_v - cv;
-                    // Python: `plane @ rotation.T` = `rot * plane_pt`
                     let moved_world = doc.plan_to_world(rot * plane_pt);
                     let mut chosen = 0u8;
                     let mut chosen_base = DVec3::ZERO;

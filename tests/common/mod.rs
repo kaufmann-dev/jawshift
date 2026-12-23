@@ -1,15 +1,12 @@
-//! Shared synthetic test fixtures and isolated cache directory helpers.
+//! Shared synthetic test fixtures.
 
 #![allow(dead_code)]
-
-use std::path::PathBuf;
 
 use jawshift::{
     engine::default_cuts,
     geometry::{Geometry, default_planning_frame},
     model::{BoxRegion, CutGeometry, CutId, Document, Plane},
 };
-use tempfile::TempDir;
 
 /// Builds a synthetic 24×24×24 separated bone Document with distinct skull (z=8..20) and mandible (z=2..8).
 pub fn make_document() -> Document {
@@ -76,16 +73,6 @@ pub fn make_document() -> Document {
         };
     }
     doc
-}
-
-/// Creates a temp directory and configures `JAWSHIFT_CACHE_DIR` for isolated cache testing.
-pub fn isolated_tempdir() -> (TempDir, PathBuf) {
-    let dir = TempDir::new().unwrap();
-    let cache = dir.path().join("cache");
-    std::fs::create_dir_all(&cache).unwrap();
-    // Note: RUST_TEST_THREADS=1 is set in .cargo/config.toml so process-local cache dir isolation is safe.
-    // To stay 100% safe under `unsafe_code = "forbid"`, avoid `std::env::set_var` (unsafe in Rust 2024).
-    (dir, cache)
 }
 
 /// Builds a valid `landmarks.json` payload matching `make_document()` LPS coordinates.

@@ -56,7 +56,6 @@ const INK_ACCENT: (u8, u8, u8) = (0x8a, 0xb4, 0xff);
 
 const INTER_REGULAR: &[u8] = include_bytes!("../assets/fonts/Inter-Regular.ttf");
 const INTER_SEMIBOLD: &[u8] = include_bytes!("../assets/fonts/Inter-SemiBold.ttf");
-const INTER_BOLD: &[u8] = include_bytes!("../assets/fonts/Inter-Bold.ttf");
 
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct CaseInfo {
@@ -332,8 +331,6 @@ pub fn crop_pair(before: &RgbaImage, after: &RgbaImage, padding: f64) -> (RgbaIm
 enum FontWeight {
     Regular,
     SemiBold,
-    #[allow(dead_code)]
-    Bold,
 }
 
 #[derive(Clone, Copy)]
@@ -345,10 +342,8 @@ enum Align {
 struct FontKit {
     pdf_regular: PdfFont,
     pdf_semibold: PdfFont,
-    pdf_bold: PdfFont,
     ab_regular: FontRef<'static>,
     ab_semibold: FontRef<'static>,
-    ab_bold: FontRef<'static>,
 }
 
 impl FontKit {
@@ -364,10 +359,8 @@ impl FontKit {
         Ok(Self {
             pdf_regular: make_pdf(INTER_REGULAR)?,
             pdf_semibold: make_pdf(INTER_SEMIBOLD)?,
-            pdf_bold: make_pdf(INTER_BOLD)?,
             ab_regular: make_ab(INTER_REGULAR)?,
             ab_semibold: make_ab(INTER_SEMIBOLD)?,
-            ab_bold: make_ab(INTER_BOLD)?,
         })
     }
 
@@ -375,7 +368,6 @@ impl FontKit {
         match w {
             FontWeight::Regular => self.pdf_regular.clone(),
             FontWeight::SemiBold => self.pdf_semibold.clone(),
-            FontWeight::Bold => self.pdf_bold.clone(),
         }
     }
 
@@ -383,7 +375,6 @@ impl FontKit {
         match w {
             FontWeight::Regular => &self.ab_regular,
             FontWeight::SemiBold => &self.ab_semibold,
-            FontWeight::Bold => &self.ab_bold,
         }
     }
 

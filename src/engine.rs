@@ -1148,12 +1148,6 @@ impl ActiveCompiledCuts {
                 }
                 prev_inside = inside;
             }
-            // Wait: verify precedence! In Python:
-            // memberships = [(label_low, mask_low), ..., (label_high, mask_high)]
-            // for label, mask in reversed(memberships): labels[mask] = label
-            // Wait! Reversed means HIGHEST level writes first, then LOWER levels overwrite!
-            // So the lowest-level (inner-most) cut that contains `point` wins!
-            // That matches `if inside && chosen == 1 { chosen = *frag_label }` because `self.upper` is sorted ascending by level!
             label = chosen;
         }
         if label == 5
@@ -1297,83 +1291,6 @@ pub fn validate_fragment_preview(
         }
     }
     Ok(())
-}
-
-/// Partitions approved anatomy using zero-thickness baseline-space cuts.
-pub fn build_fragments(
-    doc: &mut Document,
-    validate: bool,
-    progress: Progress<'_>,
-    cancel: &CancellationToken,
-) -> Result<Vec<u8>> {
-    assert_partition(&doc.source, &doc.anatomy, 4)?;
-    let anatomy_counts = if validate {
-        let counts = label_counts(&doc.anatomy, 4);
-        if counts[1] > 0 {
-            return Err(JawShiftError::validation(
-                "Assign all bone to anatomy or explicitly exclude it before accepting cuts.",
-            ));
-        }
-        Some(counts)
-    } else {
-        None
-    };
-    check_memory(doc, doc.source.len(), 3)?;
-
-    let mut fragments: Vec<u8> = doc
-        .anatomy
-        .par_iter()
-        .map(|&a| anatomy_to_base_fragment(a))
-        .collect();
-
-    if !doc.scenario().cut_ids.is_empty() {
-        let compiled = ActiveCompiledCuts::compile(doc)?;
-        let affine = doc.frame * doc.geometry.affine();
-        let geometry = doc.geometry.clone();
-        let total = doc.source.len();
-        for start in (0..total).step_by(CUT_SLAB_VOXELS) {
-            cancel.check()?;
-            let stop = (start + CUT_SLAB_VOXELS).min(total);
-            let anat_slab = &doc.anatomy[start..stop];
-            let frag_slab = &mut fragments[start..stop];
-            frag_slab
-                .par_iter_mut()
-                .enumerate()
-                .try_for_each(|(offset, frag)| -> Result<()> {
-                    if anat_slab[offset] == 0 {
-                        return Ok(());
-                    }
-                    let (z, y, x) = geometry.unravel(start + offset);
-                    let p = affine.transform_point3(DVec3::new(x as f64, y as f64, z as f64));
-                    *frag = compiled.apply(*frag, p)?;
-                    Ok(())
-                })?;
-            report(
-                progress,
-                stop as f32 / total.max(1) as f32 * 0.9,
-                "Partitioning bone fragments",
-            );
-        }
-    }
-
-    let max_label = doc
-        .fragment_descriptors()?
-        .keys()
-        .copied()
-        .max()
-        .unwrap_or(8);
-    assert_partition(&doc.source, &fragments, max_label)?;
-    if validate {
-        let frag_counts = label_counts(&fragments, max_label);
-        validate_fragment_preview(
-            doc,
-            &fragments,
-            &frag_counts,
-            anatomy_counts.as_deref().unwrap(),
-        )?;
-    }
-    report(progress, 1.0, "Fragment preview ready");
-    Ok(fragments)
 }
 
 /// Absolute planning transform `T(t) T(p) Rz(yaw) Ry(roll) Rx(pitch) T(-p)`.

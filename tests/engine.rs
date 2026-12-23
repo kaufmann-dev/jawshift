@@ -5,13 +5,14 @@ mod common;
 use glam::DVec3;
 use jawshift::{
     engine::{
-        VoxelRoi, build_fragments, component_indices, fragment_labels_at_points,
-        fragment_transforms, load_volume, motion_matrix, separate,
+        VoxelRoi, component_indices, fragment_labels_at_points, fragment_transforms, load_volume,
+        motion_matrix, separate,
     },
     error::CancellationToken,
     geometry::{Geometry, euler_xyz_to_mat3, mat3_to_row_major, slice_approx_eq},
     model::{CutId, Motion, MotionTarget, ProximalId},
     nifti::write_u8_nifti_gz,
+    prepared::prepare_geometry,
 };
 use tempfile::TempDir;
 
@@ -141,7 +142,9 @@ fn component_indices_is_face_connected() {
 fn cut_partition_matches_exact_point_predicates_and_checks_nesting() {
     let mut doc = common::make_document();
     doc.scenario_mut().cut_ids = vec![CutId::Lefort1, CutId::Bsso, CutId::Genio];
-    let frags = build_fragments(&mut doc, false, None, &CancellationToken::new()).unwrap();
+    let frags = prepare_geometry(&mut doc, None, &CancellationToken::new())
+        .unwrap()
+        .fragments;
 
     // Sample points across skull, maxilla, mandible, proximal, chin
     let samples = [

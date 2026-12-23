@@ -12,8 +12,7 @@ use crossbeam_channel::{Receiver, Sender, unbounded};
 
 use crate::{
     engine::{
-        VoxelRoi, component_indices, default_cuts, label_counts, load_volume, separate,
-        validate_fragment_preview,
+        VoxelRoi, component_indices, label_counts, load_volume, separate, validate_fragment_preview,
     },
     error::{CancellationToken, JawShiftError, Result},
     model::{ArtifactRef, Document},
@@ -319,9 +318,6 @@ fn execute_job(
         JobRequest::OpenProject { path } => {
             let version = file_version(&path);
             let mut doc = load_project(&path)?;
-            if doc.cuts.is_empty() {
-                doc.cuts = default_cuts(&doc)?;
-            }
             let (anatomy_meshes, counts) = anatomy_display(&mut doc, Some(progress), cancel)?;
             let mut fragment_meshes = None;
             if doc.cuts_accepted() {

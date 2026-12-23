@@ -16,7 +16,7 @@ use crate::{
         Command, MovementUpdate, ProximalUpdate, RotationUpdate, conventions_json, execute,
         inspect_document,
     },
-    engine::{default_cuts, required_fragment_labels},
+    engine::required_fragment_labels,
     error::{CancellationToken, JawShiftError, Result},
     model::{
         CutGeometry, CutId, Document, MeasurementKind, MotionTarget, ProximalId, fragment_color,
@@ -341,10 +341,7 @@ fn abs_project(path: &Path) -> Result<PathBuf> {
 fn load_doc(path: &Path) -> Result<(Document, PathBuf, Option<FileVersion>)> {
     let abs = abs_project(path)?;
     let ver = file_version(&abs);
-    let mut doc = load_project(&abs)?;
-    if doc.cuts.is_empty() {
-        doc.cuts = default_cuts(&doc)?;
-    }
+    let doc = load_project(&abs)?;
     Ok((doc, abs, ver))
 }
 
